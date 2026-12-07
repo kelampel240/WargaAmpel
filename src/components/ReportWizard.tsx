@@ -22,14 +22,11 @@ interface ReportWizardProps {
   onTrackTicket: (ticketId: string) => void;
 }
 
-const QUICK_PROBLEMS = [
-  'Jalan rusak',
-  'Sampah menumpuk',
-  'Lampu jalan mati',
-  'Saluran air tersumbat',
-  'Gangguan keamanan',
-  'Masalah lingkungan',
-  'Lainnya',
+const KELURAHAN_SECTIONS = [
+  'Seksi Pemerintahan dan Pelayanan Publik',
+  'Seksi Kesejahteraan Rakyat dan Perekonomian',
+  'Seksi Ketentraman, Ketertiban dan Pembangunan',
+  'Sekretaris Kelurahan',
 ];
 
 export const ReportWizard: React.FC<ReportWizardProps> = ({
@@ -61,7 +58,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
     preselectedService?.ID_LAYANAN || groupServices[0]?.ID_LAYANAN || ''
   );
   const [masalahUtama, setMasalahUtama] = useState<string>(
-    preselectedService?.NAMA_LAYANAN || (mode === 'pengaduan' ? 'Jalan rusak' : groupServices[0]?.NAMA_LAYANAN || 'Lainnya')
+    preselectedService?.NAMA_LAYANAN || (mode === 'pengaduan' ? KELURAHAN_SECTIONS[0] : groupServices[0]?.NAMA_LAYANAN || 'Lainnya')
   );
   const [uraianMasalah, setUraianMasalah] = useState<string>(
     isGeneral ? 'Saya sedang mengalami masalah ' : ''
@@ -362,35 +359,31 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
           <div className="space-y-5">
             <div>
               <h2 className="font-display text-xl font-bold text-slate-900">
-                {mode === 'pengaduan' ? '1. Apa masalah yang terjadi?' : '1. Layanan apa yang Anda perlukan?'}
+                {mode === 'pengaduan' ? '1. Pilih jenis bidang tujuan' : '1. Layanan apa yang Anda perlukan?'}
               </h2>
               <p className="mt-1 text-base text-slate-700">
-                Pilih satu pilihan yang paling mendekati keadaan Anda.
+                {mode === 'pengaduan'
+                  ? 'Pilih bidang kelurahan yang sesuai dengan laporan atau keperluan Anda.'
+                  : 'Pilih satu pilihan yang paling mendekati keadaan Anda.'}
               </p>
             </div>
 
             {mode === 'pengaduan' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {QUICK_PROBLEMS.map((prob) => {
-                  const matchedSvc = services.find((s) =>
-                    s.NAMA_LAYANAN.toLowerCase().includes(prob.toLowerCase())
-                  );
-                  const active = masalahUtama === prob;
+                {KELURAHAN_SECTIONS.map((bidang) => {
+                  const active = masalahUtama === bidang;
                   return (
                     <button
-                      key={prob}
+                      key={bidang}
                       type="button"
-                      onClick={() => {
-                        setMasalahUtama(prob);
-                        if (matchedSvc) setSelectedServiceId(matchedSvc.ID_LAYANAN);
-                      }}
+                      onClick={() => setMasalahUtama(bidang)}
                       className={`p-4 text-left rounded-xl border-2 text-base font-semibold transition-colors cursor-pointer ${
                         active
                           ? 'border-[#0B6E4F] bg-emerald-50 text-[#0F2942]'
                           : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400'
                       }`}
                     >
-                      {prob}
+                      {bidang}
                     </button>
                   );
                 })}
@@ -399,7 +392,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
 
             <div>
               <label htmlFor="select-service" className="block text-base font-semibold text-slate-900 mb-2">
-                {mode === 'pengaduan' ? 'Atau pilih langsung dari daftar layanan:' : 'Pilih jenis layanan:'}
+                {mode === 'pengaduan' ? 'Pilih jenis layanan terkait:' : 'Pilih jenis layanan:'}
               </label>
               <select
                 id="select-service"
@@ -408,7 +401,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                   const nextId = e.target.value;
                   setSelectedServiceId(nextId);
                   const svc = services.find((s) => s.ID_LAYANAN === nextId);
-                  if (svc) setMasalahUtama(svc.NAMA_LAYANAN);
+                  if (svc && mode !== 'pengaduan') setMasalahUtama(svc.NAMA_LAYANAN);
                 }}
                 className="w-full px-4 py-3 text-base border border-slate-300 rounded-xl bg-white text-slate-900"
               >
