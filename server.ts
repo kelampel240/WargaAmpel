@@ -29,6 +29,7 @@ import {
   FORM_FIELD_TYPES,
   PROGRAM_STATUS_OPTIONS,
   ProgramStatus,
+  PublicAdminUser,
   PublicUserSession,
   REPORT_STATUSES,
   ReportStatus,
@@ -178,18 +179,26 @@ async function startServer() {
     const db = loadDatabase();
     const key = username.trim().toLowerCase();
     const normInputHp = normalizeIndonesianPhone(username);
-    const user = db.USERS.find(
-      (u) =>
-        u.USERNAME.toLowerCase() === key ||
-        u.EMAIL.toLowerCase() === key ||
-        u.NO_HP === username.trim() ||
-        (normInputHp && normalizeIndonesianPhone(u.NO_HP) === normInputHp)
-    );
+    const user = db.USERS.find((u) => {
+      const uname = String(u.USERNAME || '').trim().toLowerCase();
+      const email = String(u.EMAIL || '').trim().toLowerCase();
+      const hp = String(u.NO_HP || '').trim();
+      const normUserHp = hp ? normalizeIndonesianPhone(hp) : '';
+      return (
+        (uname && uname === key) ||
+        (email && email === key) ||
+        (hp && hp === username.trim()) ||
+        (normInputHp && normUserHp && normUserHp === normInputHp)
+      );
+    });
     if (!user || !verifyPassword(password, user.PASSWORD_HASH)) {
       return res.status(401).json({ error: 'Username/No. HP atau kata sandi salah.' });
     }
     if (user.STATUS_AKUN === 'NONAKTIF') {
       return res.status(403).json({ error: 'Akun ini dinonaktifkan. Hubungi Operator Kelurahan.' });
+    }
+    if (user.STATUS_AKUN === 'MENUNGGU_VERIFIKASI') {
+      return res.status(403).json({ error: 'Akun menunggu verifikasi oleh Operator Kelurahan.' });
     }
     const sessionUser = buildPublicSessionUser(db, user);
     const token = signSessionToken(sessionUser);
@@ -1233,8 +1242,255 @@ async function startServer() {
   });
 
   // ===========================================================================
-  // 7. WARGA, PETUGAS, DRIVE TREE, ANNOUNCEMENTS, SETTINGS, LOGS, EXPORT, GAS
+  // 7. USERS (MANUAL LOGIN MANAGEMENT), WARGA, PETUGAS, DRIVE, ANNOUNCEMENTS
   // ===========================================================================
+  const VALID_USER_ROLES: UserRole[] = ['WARGA', 'PETUGAS', 'OPERATOR', 'KEPALA_DESA', 'SUPER_ADMIN'];
+  const sanitizeAdminUser = (u: SheetUser): PublicAdminUser => ({
+    ID_USER: u.ID_USER,
+    USERNAME: u.USERNAME,
+    NAMA_LENGKAP: u.NAMA_LENGKAP,
+    EMAIL: u.EMAIL || '',
+    NO_HP: u.NO_HP || '',
+    ROLE: u.ROLE || 'WARGA',
+    STATUS_AKUN: u.STATUS_AKUN || 'AKTIF',
+    CREATED_AT: u.CREATED_AT || '',
+  });
+
+  app.get('/api/admin/users', requireAuth(['SUPER_ADMIN', 'OPERATOR']), (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    const isSuperAdmin = req.sessionUser!.role === 'SUPER_ADMIN';
+    const list = db.USERS.filter((u) => isSuperAdmin || u.ROLE === 'WARGA').map(sanitizeAdminUser);
+    return res.json({ users: list });
+  });
+
+  app.post('/api/admin/users', requireAuth(['SUPER_ADMIN', 'OPERATOR']), (req: AuthedRequest, res) => {
+    const { idUser, username, namaLengkap, email, noHp, password, role, statusAkun } = req.body || {};
+    const cleanUsername = typeof username === 'string' ? username.trim() : '';
+    const cleanNama = typeof namaLengkap === 'string' ? namaLengkap.trim() : '';
+    const cleanPass = typeof password === 'string' ? password : '';
+    const reqRole: UserRole = VALID_USER_ROLES.includes(role) ? role : 'WARGA';
+    const reqStatus: 'AKTIF' | 'NONAKTIF' = statusAkun === 'NONAKTIF' ? 'NONAKTIF' : 'AKTIF';
+
+    if (cleanUsername.length < 3 || /\s/.test(cleanUsername)) {
+      return res.status(400).json({ error: 'Username wajib diisi minimal 3 karakter dan tanpa spasi.' });
+    }
+    if (cleanNama.length < 2) {
+      return res.status(400).json({ error: 'Nama lengkap wajib diisi minimal 2 karakter.' });
+    }
+    if (cleanPass.length < 6) {
+      return res.status(400).json({ error: 'Kata sandi wajib diisi minimal 6 karakter.' });
+    }
+    if (req.sessionUser!.role !== 'SUPER_ADMIN' && reqRole !== 'WARGA') {
+      return res.status(403).json({ error: 'Operator hanya dapat membuat akun dengan role WARGA.' });
+    }
+
+    const db = loadDatabase();
+    const dup = db.USERS.find((u) => u.USERNAME.trim().toLowerCase() === cleanUsername.toLowerCase());
+    if (dup) {
+      return res.status(409).json({ error: `Username "${cleanUsername}" sudah digunakan.` });
+    }
+    const cleanId =
+      typeof idUser === 'string' && idUser.trim()
+        ? idUser.trim()
+        : `USR-${reqRole === 'WARGA' ? 'WRG' : reqRole.slice(0, 3)}-${Date.now()}`;
+    if (db.USERS.some((u) => u.ID_USER === cleanId)) {
+      return res.status(409).json({ error: `ID User "${cleanId}" sudah digunakan.` });
+    }
+
+    const cleanHp = noHp ? normalizeIndonesianPhone(noHp as string | number) || String(noHp).trim() : '';
+    const cleanEmail = typeof email === 'string' ? email.trim() : '';
+    const now = new Date().toISOString();
+
+    const newUser: SheetUser = {
+      ID_USER: cleanId,
+      USERNAME: cleanUsername,
+      NAMA_LENGKAP: cleanNama,
+      EMAIL: cleanEmail,
+      NO_HP: cleanHp,
+      PASSWORD_HASH: hashPassword(cleanPass),
+      ROLE: reqRole,
+      STATUS_AKUN: reqStatus,
+      CREATED_AT: now,
+    };
+    db.USERS.push(newUser);
+    appendActivityLog(
+      db,
+      { idUser: req.sessionUser!.idUser, nama: req.sessionUser!.namaLengkap, role: req.sessionUser!.role },
+      'CREATE_USER_ACCOUNT',
+      newUser.ID_USER,
+      `Menambahkan akun login ${newUser.USERNAME} (${newUser.ROLE}).`
+    );
+    saveDatabase(db);
+    return res.status(201).json({ user: sanitizeAdminUser(newUser) });
+  });
+
+  app.post('/api/admin/users/import', requireAuth(['SUPER_ADMIN', 'OPERATOR']), (req: AuthedRequest, res) => {
+    const items = req.body?.items;
+    if (!Array.isArray(items) || items.length === 0) {
+      return res.status(400).json({ error: 'Daftar akun user untuk diimpor kosong.' });
+    }
+    const db = loadDatabase();
+    const isSuperAdmin = req.sessionUser!.role === 'SUPER_ADMIN';
+    const now = new Date().toISOString();
+    const baseTs = Date.now();
+    const createdIds: string[] = [];
+    const skipped: string[] = [];
+
+    items.forEach((raw: Record<string, unknown>, idx: number) => {
+      const cleanUsername = String(raw?.username || '').trim();
+      const cleanNama = String(raw?.namaLengkap || '').trim();
+      const cleanPass = String(raw?.password || '');
+      const reqRole: UserRole = VALID_USER_ROLES.includes(raw?.role as UserRole)
+        ? (raw.role as UserRole)
+        : 'WARGA';
+      if (cleanUsername.length < 3 || /\s/.test(cleanUsername) || cleanNama.length < 2 || cleanPass.length < 6) {
+        return;
+      }
+      if (!isSuperAdmin && reqRole !== 'WARGA') {
+        skipped.push(cleanUsername);
+        return;
+      }
+      if (db.USERS.some((u) => u.USERNAME.trim().toLowerCase() === cleanUsername.toLowerCase())) {
+        skipped.push(cleanUsername);
+        return;
+      }
+      let cleanId = String(raw?.idUser || '').trim() || `USR-IMP-${baseTs}-${idx}`;
+      if (db.USERS.some((u) => u.ID_USER === cleanId)) {
+        cleanId = `${cleanId}-${idx}`;
+      }
+      const rawHp = String(raw?.noHp || '').trim();
+      const cleanHp = rawHp ? normalizeIndonesianPhone(rawHp) || rawHp : '';
+      const cleanEmail = String(raw?.email || '').trim();
+      const reqStatus: 'AKTIF' | 'NONAKTIF' =
+        String(raw?.statusAkun || '').toUpperCase() === 'NONAKTIF' ? 'NONAKTIF' : 'AKTIF';
+
+      db.USERS.push({
+        ID_USER: cleanId,
+        USERNAME: cleanUsername,
+        NAMA_LENGKAP: cleanNama,
+        EMAIL: cleanEmail,
+        NO_HP: cleanHp,
+        PASSWORD_HASH: hashPassword(cleanPass),
+        ROLE: reqRole,
+        STATUS_AKUN: reqStatus,
+        CREATED_AT: now,
+      });
+      createdIds.push(cleanId);
+    });
+
+    if (createdIds.length === 0) {
+      return res.status(400).json({
+        error:
+          skipped.length > 0
+            ? `Semua username (${skipped.join(', ')}) sudah terdaftar atau tidak memenuhi hak akses.`
+            : 'Tidak ada baris akun user valid yang dapat diimpor.',
+      });
+    }
+
+    appendActivityLog(
+      db,
+      { idUser: req.sessionUser!.idUser, nama: req.sessionUser!.namaLengkap, role: req.sessionUser!.role },
+      'IMPORT_USERS',
+      createdIds[0],
+      `Mengimpor ${createdIds.length} akun login dari Excel.`
+    );
+    saveDatabase(db);
+    return res.status(201).json({ ok: true, count: createdIds.length, skipped, ids: createdIds });
+  });
+
+  app.put('/api/admin/users/:id', requireAuth(['SUPER_ADMIN', 'OPERATOR']), (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    const target = db.USERS.find((u) => u.ID_USER === req.params.id);
+    if (!target) {
+      return res.status(404).json({ error: 'Akun user tidak ditemukan.' });
+    }
+    const isSuperAdmin = req.sessionUser!.role === 'SUPER_ADMIN';
+    if (!isSuperAdmin && target.ROLE !== 'WARGA') {
+      return res.status(403).json({ error: 'Operator hanya dapat mengubah akun Warga.' });
+    }
+
+    const { username, namaLengkap, email, noHp, password, role, statusAkun } = req.body || {};
+    if (typeof username === 'string' && username.trim()) {
+      const nextUname = username.trim();
+      if (nextUname.length < 3 || /\s/.test(nextUname)) {
+        return res.status(400).json({ error: 'Username minimal 3 karakter dan tanpa spasi.' });
+      }
+      const dup = db.USERS.find(
+        (u) => u.ID_USER !== target.ID_USER && u.USERNAME.trim().toLowerCase() === nextUname.toLowerCase()
+      );
+      if (dup) {
+        return res.status(409).json({ error: `Username "${nextUname}" sudah digunakan akun lain.` });
+      }
+      target.USERNAME = nextUname;
+    }
+    if (typeof namaLengkap === 'string' && namaLengkap.trim()) {
+      target.NAMA_LENGKAP = namaLengkap.trim();
+    }
+    if (typeof email === 'string') {
+      target.EMAIL = email.trim();
+    }
+    if (noHp !== undefined) {
+      const rawHp = String(noHp || '').trim();
+      target.NO_HP = rawHp ? normalizeIndonesianPhone(rawHp) || rawHp : '';
+    }
+    if (typeof password === 'string' && password.length > 0) {
+      if (password.length < 6) {
+        return res.status(400).json({ error: 'Kata sandi baru minimal 6 karakter.' });
+      }
+      target.PASSWORD_HASH = hashPassword(password);
+    }
+    if (role && VALID_USER_ROLES.includes(role)) {
+      if (!isSuperAdmin && role !== 'WARGA') {
+        return res.status(403).json({ error: 'Operator tidak dapat mengubah role menjadi non-Warga.' });
+      }
+      if (target.ID_USER === req.sessionUser!.idUser && role !== target.ROLE) {
+        return res.status(400).json({ error: 'Tidak dapat mengubah role akun yang sedang Anda gunakan.' });
+      }
+      target.ROLE = role;
+    }
+    if (statusAkun === 'AKTIF' || statusAkun === 'NONAKTIF') {
+      if (target.ID_USER === req.sessionUser!.idUser && statusAkun === 'NONAKTIF') {
+        return res.status(400).json({ error: 'Tidak dapat menonaktifkan akun yang sedang Anda gunakan.' });
+      }
+      target.STATUS_AKUN = statusAkun;
+    }
+
+    appendActivityLog(
+      db,
+      { idUser: req.sessionUser!.idUser, nama: req.sessionUser!.namaLengkap, role: req.sessionUser!.role },
+      'UPDATE_USER_ACCOUNT',
+      target.ID_USER,
+      `Memperbarui akun login ${target.USERNAME} (${target.ROLE}, ${target.STATUS_AKUN}).`
+    );
+    saveDatabase(db);
+    return res.json({ user: sanitizeAdminUser(target) });
+  });
+
+  app.delete('/api/admin/users/:id', requireAuth(['SUPER_ADMIN', 'OPERATOR']), (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    const idx = db.USERS.findIndex((u) => u.ID_USER === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Akun user tidak ditemukan.' });
+    }
+    const target = db.USERS[idx];
+    if (target.ID_USER === req.sessionUser!.idUser) {
+      return res.status(400).json({ error: 'Tidak dapat menghapus akun yang sedang Anda gunakan.' });
+    }
+    if (req.sessionUser!.role !== 'SUPER_ADMIN' && target.ROLE !== 'WARGA') {
+      return res.status(403).json({ error: 'Operator hanya dapat menghapus akun Warga.' });
+    }
+    db.USERS.splice(idx, 1);
+    appendActivityLog(
+      db,
+      { idUser: req.sessionUser!.idUser, nama: req.sessionUser!.namaLengkap, role: req.sessionUser!.role },
+      'DELETE_USER_ACCOUNT',
+      target.ID_USER,
+      `Menghapus akun login ${target.USERNAME} (${target.ROLE}).`
+    );
+    saveDatabase(db);
+    return res.json({ ok: true });
+  });
+
   app.get('/api/admin/warga', requireAuth(STAFF_ROLES), (_req, res) => {
     const db = loadDatabase();
     return res.json({ warga: db.WARGA });

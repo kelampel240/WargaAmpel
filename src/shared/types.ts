@@ -63,6 +63,17 @@ export interface SheetUser {
   CREATED_AT: string;
 }
 
+export interface PublicAdminUser {
+  ID_USER: string;
+  USERNAME: string;
+  NAMA_LENGKAP: string;
+  EMAIL: string;
+  NO_HP: string;
+  ROLE: UserRole;
+  STATUS_AKUN: 'AKTIF' | 'MENUNGGU_VERIFIKASI' | 'NONAKTIF';
+  CREATED_AT: string;
+}
+
 export interface SheetWarga {
   ID_WARGA: string;
   ID_USER?: string;

@@ -190,4 +190,33 @@ test('mapRestToGasCall maps public, auth, reporting, and admin routes accurately
   const delService = mapRestToGasCall('/api/admin/services/LAY-001', 'DELETE', {}, 'tok-sa');
   assert.equal(delService.action, 'deleteService');
   assert.equal(delService.payload.idLayanan, 'LAY-001');
+
+  const getUsers = mapRestToGasCall('/api/admin/users', 'GET', {}, 'tok-sa');
+  assert.equal(getUsers.action, 'getUsers');
+  assert.equal(getUsers.token, 'tok-sa');
+
+  const createUser = mapRestToGasCall(
+    '/api/admin/users',
+    'POST',
+    { username: 'rw1ampel', namaLengkap: 'Warga Ampel RW 1', password: '123456789', role: 'WARGA' },
+    'tok-sa'
+  );
+  assert.equal(createUser.action, 'createUserAccount');
+  assert.equal(createUser.payload.username, 'rw1ampel');
+
+  const importUsers = mapRestToGasCall('/api/admin/users/import', 'POST', { items: [] }, 'tok-sa');
+  assert.equal(importUsers.action, 'importUsersBatch');
+
+  const updateUser = mapRestToGasCall(
+    '/api/admin/users/USR-WRG-03',
+    'PUT',
+    { statusAkun: 'NONAKTIF' },
+    'tok-sa'
+  );
+  assert.equal(updateUser.action, 'updateUserAccount');
+  assert.equal(updateUser.payload.idUser, 'USR-WRG-03');
+
+  const deleteUser = mapRestToGasCall('/api/admin/users/USR-WRG-03', 'DELETE', {}, 'tok-sa');
+  assert.equal(deleteUser.action, 'deleteUserAccount');
+  assert.equal(deleteUser.payload.idUser, 'USR-WRG-03');
 });

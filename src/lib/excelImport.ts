@@ -15,6 +15,7 @@ import {
   SERVICE_GROUPS,
   ServiceGroup,
   SheetPetugas,
+  UserRole,
 } from '../shared/types';
 
 export interface ParsedImportRow {
@@ -566,6 +567,77 @@ export function parseServicesImportExcel(
           matchedPetugas?.NAMA_PETUGAS || pjInput || petugasList[0]?.NAMA_PETUGAS || 'Petugas Kelurahan',
         statusAktif,
         fields,
+      },
+      error,
+    };
+  });
+}
+
+function normalizeUserRoleInput(raw: string): UserRole {
+  const upper = raw.trim().toUpperCase();
+  if (!upper) return 'WARGA';
+  if (upper === 'SUPER_ADMIN' || upper === 'SUPER ADMIN' || upper === 'ADMIN') return 'SUPER_ADMIN';
+  if (
+    upper === 'KEPALA_DESA' ||
+    upper === 'KEPALA DESA' ||
+    upper === 'KEPALA_KELURAHAN' ||
+    upper === 'KEPALA KELURAHAN' ||
+    upper === 'LURAH'
+  ) {
+    return 'KEPALA_DESA';
+  }
+  if (upper === 'OPERATOR') return 'OPERATOR';
+  if (upper === 'PETUGAS') return 'PETUGAS';
+  return 'WARGA';
+}
+
+export function parseUsersImportExcel(
+  buffer: ArrayBuffer | Uint8Array,
+  allowPrivilegedRoles = true
+): ParsedImportRow[] {
+  const rows = readTargetSheetRows(buffer, ['USERS', 'Daftar User', 'User Login', 'Akun']);
+  return rows.map((raw, idx) => {
+    const n = normalizeRowKeys(raw);
+    const rowNumber = idx + 2;
+
+    const idUser = pickStr(n, ['ID_USER', 'ID User', 'ID']);
+    const username = pickStr(n, ['USERNAME', 'Username', 'User']);
+    const namaLengkap = pickStr(n, ['NAMA_LENGKAP', 'Nama Lengkap', 'Nama']);
+    const email = pickStr(n, ['EMAIL', 'Email']);
+    const rawHp = pickStr(n, ['NO_HP', 'No. HP', 'No HP', 'HP', 'Telepon']);
+    const noHp = rawHp ? normalizeIndonesianPhone(rawHp) || rawHp : '';
+    const password = pickStr(n, ['PASSWORD', 'Password', 'Kata Sandi', 'Sandi', 'PASSWORD_HASH']);
+    const roleRaw = pickStr(n, ['ROLE', 'Role', 'Peran', 'Hak Akses']);
+    const role = normalizeUserRoleInput(roleRaw);
+    const statusRaw = pickStr(n, ['STATUS_AKUN', 'Status Akun', 'Status']).toUpperCase();
+    const statusAkun: 'AKTIF' | 'NONAKTIF' = statusRaw === 'NONAKTIF' ? 'NONAKTIF' : 'AKTIF';
+
+    let error: string | null = null;
+    if (username.length < 3) {
+      error = 'USERNAME wajib diisi minimal 3 karakter.';
+    } else if (/\s/.test(username)) {
+      error = 'USERNAME tidak boleh mengandung spasi.';
+    } else if (namaLengkap.length < 2) {
+      error = 'NAMA_LENGKAP wajib diisi minimal 2 karakter.';
+    } else if (password.length < 6) {
+      error = 'PASSWORD wajib diisi minimal 6 karakter.';
+    } else if (!allowPrivilegedRoles && role !== 'WARGA') {
+      error = 'Operator hanya dapat mengimpor akun dengan role WARGA.';
+    }
+
+    return {
+      rowNumber,
+      label: `${username || `(Baris ${rowNumber})`} — ${namaLengkap || '?'}`,
+      detail: `${role} · ${statusAkun}`,
+      payload: {
+        idUser: idUser || undefined,
+        username,
+        namaLengkap,
+        email,
+        noHp,
+        password,
+        role,
+        statusAkun,
       },
       error,
     };

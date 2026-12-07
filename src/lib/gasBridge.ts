@@ -144,7 +144,31 @@ export function mapRestToGasCall(
     };
   }
 
-  // Warga, Petugas, Drive, Announcements, Settings, Logs, Export
+  // Warga, Users, Petugas, Drive, Announcements, Settings, Logs, Export
+  if (pathname === '/api/admin/users' && upperMethod === 'GET') {
+    return { action: 'getUsers', payload: {}, token: token || undefined };
+  }
+  if (pathname === '/api/admin/users' && upperMethod === 'POST') {
+    return { action: 'createUserAccount', payload: bodyObj, token: token || undefined };
+  }
+  if (pathname === '/api/admin/users/import' && upperMethod === 'POST') {
+    return { action: 'importUsersBatch', payload: bodyObj, token: token || undefined };
+  }
+  const userMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+  if (userMatch && upperMethod === 'PUT') {
+    return {
+      action: 'updateUserAccount',
+      payload: { ...bodyObj, idUser: decodeURIComponent(userMatch[1]) },
+      token: token || undefined,
+    };
+  }
+  if (userMatch && upperMethod === 'DELETE') {
+    return {
+      action: 'deleteUserAccount',
+      payload: { idUser: decodeURIComponent(userMatch[1]) },
+      token: token || undefined,
+    };
+  }
   if (pathname === '/api/admin/warga' && upperMethod === 'GET') {
     return { action: 'getWarga', payload: {}, token: token || undefined };
   }

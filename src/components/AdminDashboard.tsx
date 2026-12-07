@@ -10,6 +10,7 @@ import {
   HandHeart,
   History,
   Home,
+  KeyRound,
   LayoutDashboard,
   Menu,
   Megaphone,
@@ -48,6 +49,7 @@ import {
 import { GoogleSheetsWorkspacePanel } from './GoogleSheetsWorkspacePanel';
 import { BerandaAdminManager } from './BerandaAdminManager';
 import { TemplateFilesAdminManager } from './TemplateFilesAdminManager';
+import { UsersAdminManager } from './UsersAdminManager';
 
 export type SidebarModule =
   | 'dashboard'
@@ -59,6 +61,7 @@ export type SidebarModule =
   | 'pengaduan'
   | 'kelola-layanan'
   | 'struktur-organisasi'
+  | 'kelola-user'
   | 'data-warga'
   | 'data-petugas'
   | 'bukti-penanganan'
@@ -79,6 +82,7 @@ const SIDEBAR_ITEMS: Array<{
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   superAdminOnly?: boolean;
+  allowedRoles?: Array<PublicUserSession['role']>;
 }> = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'kelola-beranda', label: 'Kelola Beranda', icon: Home, superAdminOnly: true },
@@ -89,6 +93,12 @@ const SIDEBAR_ITEMS: Array<{
   { id: 'pengaduan', label: 'Pengaduan', icon: ShieldAlert },
   { id: 'kelola-layanan', label: 'Kelola Jenis Layanan', icon: Wrench },
   { id: 'struktur-organisasi', label: 'Struktur Organisasi', icon: Network },
+  {
+    id: 'kelola-user',
+    label: 'Akun Login (Users)',
+    icon: KeyRound,
+    allowedRoles: ['SUPER_ADMIN', 'OPERATOR'],
+  },
   { id: 'data-warga', label: 'Data Warga', icon: Users },
   { id: 'data-petugas', label: 'Data Petugas', icon: UserCheck },
   { id: 'bukti-penanganan', label: 'Bukti Penanganan', icon: FolderOpen },
@@ -210,7 +220,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <p className="font-display font-bold text-base text-[#0F2942] truncate">{user.namaLengkap}</p>
         </div>
         <nav aria-label="Menu Dashboard Admin" className="p-3 space-y-1 flex-1 overflow-y-auto">
-          {SIDEBAR_ITEMS.filter((item) => !item.superAdminOnly || user.role === 'SUPER_ADMIN').map((item) => {
+          {SIDEBAR_ITEMS.filter(
+            (item) =>
+              (!item.superAdminOnly || user.role === 'SUPER_ADMIN') &&
+              (!item.allowedRoles || item.allowedRoles.includes(user.role))
+          ).map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
             return (
@@ -244,7 +258,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </div>
             <nav className="p-3 space-y-1 overflow-y-auto flex-1">
-              {SIDEBAR_ITEMS.filter((item) => !item.superAdminOnly || user.role === 'SUPER_ADMIN').map((item) => {
+              {SIDEBAR_ITEMS.filter(
+                (item) =>
+                  (!item.superAdminOnly || user.role === 'SUPER_ADMIN') &&
+                  (!item.allowedRoles || item.allowedRoles.includes(user.role))
+              ).map((item) => {
                 const Icon = item.icon;
                 return (
                   <button
@@ -521,6 +539,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           />
         )}
         {activeTab === 'struktur-organisasi' && <OrgAdminManager userRole={user.role} />}
+        {activeTab === 'kelola-user' && (
+          <UsersAdminManager currentUserId={user.idUser} userRole={user.role} onUpdated={loadAll} />
+        )}
         {activeTab === 'data-warga' && <WargaManager />}
         {activeTab === 'data-petugas' && <PetugasManager userRole={user.role} onUpdated={loadAll} />}
         {activeTab === 'bukti-penanganan' && <BuktiDriveExplorer />}

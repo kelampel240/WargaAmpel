@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx';
 import {
   AdminDashboardStats,
   AdminOrgStructureResponse,
+  PublicAdminUser,
   ServiceWithForm,
   SheetLaporan,
   SheetPetugas,
@@ -711,4 +712,84 @@ export function getServicesTemplateSheets(): ExcelSheetSpec[] {
 
 export function downloadServicesTemplate(): void {
   downloadExcelFile(getServicesTemplateSheets(), 'CONTOH_IMPORT_LAYANAN_WARGA_AMPEL.xlsx');
+}
+
+export function exportUsersToExcel(
+  users: PublicAdminUser[],
+  filename = `DAFTAR_USER_WARGA_AMPEL_${todayFileStamp()}.xlsx`
+): void {
+  const rows = users.map((u, idx) => ({
+    No: idx + 1,
+    ID_USER: u.ID_USER,
+    USERNAME: u.USERNAME,
+    NAMA_LENGKAP: u.NAMA_LENGKAP,
+    EMAIL: u.EMAIL || '',
+    NO_HP: u.NO_HP || '',
+    ROLE: u.ROLE,
+    STATUS_AKUN: u.STATUS_AKUN,
+    CREATED_AT: u.CREATED_AT || '',
+  }));
+  downloadExcelFile([{ name: 'USERS', rows }], filename);
+}
+
+export function getUsersTemplateSheets(): ExcelSheetSpec[] {
+  return [
+    {
+      name: 'USERS',
+      rows: [
+        {
+          ID_USER: 'USR-WRG-03',
+          USERNAME: 'rw1ampel',
+          NAMA_LENGKAP: 'Warga Ampel RW 1',
+          EMAIL: '',
+          NO_HP: '',
+          PASSWORD: '123456789',
+          ROLE: 'WARGA',
+          STATUS_AKUN: 'AKTIF',
+        },
+        {
+          ID_USER: 'USR-WRG-04',
+          USERNAME: 'rw2ampel',
+          NAMA_LENGKAP: 'Warga Ampel RW 2',
+          EMAIL: '',
+          NO_HP: '',
+          PASSWORD: '123456789',
+          ROLE: 'WARGA',
+          STATUS_AKUN: 'AKTIF',
+        },
+      ],
+    },
+    {
+      name: 'Panduan Pengisian',
+      rows: [
+        { Kolom: 'ID_USER', Wajib: 'Opsional', Contoh: 'USR-WRG-03', Keterangan: 'Kosongkan untuk dibuat otomatis.' },
+        { Kolom: 'USERNAME', Wajib: 'Ya', Contoh: 'rw1ampel', Keterangan: 'Minimal 3 karakter, tidak boleh sama.' },
+        { Kolom: 'NAMA_LENGKAP', Wajib: 'Ya', Contoh: 'Warga Ampel RW 1', Keterangan: 'Nama yang tampil saat login.' },
+        { Kolom: 'EMAIL', Wajib: 'Opsional', Contoh: 'rw1@ampel.kelurahan.id', Keterangan: 'Boleh dikosongkan.' },
+        { Kolom: 'NO_HP', Wajib: 'Opsional', Contoh: '081234567890', Keterangan: 'Boleh dikosongkan.' },
+        {
+          Kolom: 'PASSWORD',
+          Wajib: 'Ya',
+          Contoh: '123456789',
+          Keterangan: 'Kata sandi untuk login (minimal 6 karakter). Bisa juga pakai header PASSWORD_HASH.',
+        },
+        {
+          Kolom: 'ROLE',
+          Wajib: 'Opsional',
+          Contoh: 'WARGA',
+          Keterangan: 'WARGA, PETUGAS, OPERATOR, KEPALA_DESA, atau SUPER_ADMIN. Kosong = WARGA.',
+        },
+        {
+          Kolom: 'STATUS_AKUN',
+          Wajib: 'Opsional',
+          Contoh: 'AKTIF',
+          Keterangan: 'AKTIF atau NONAKTIF. Kosong = AKTIF.',
+        },
+      ],
+    },
+  ];
+}
+
+export function downloadUsersTemplate(): void {
+  downloadExcelFile(getUsersTemplateSheets(), 'CONTOH_IMPORT_USER_LOGIN_WARGA_AMPEL.xlsx');
 }

@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorkbookBuffer, getServicesTemplateSheets } from './excelExport.ts';
-import { parseOrgImportExcel, parsePetugasImportExcel, parseServicesImportExcel } from './excelImport.ts';
+import { createWorkbookBuffer, getServicesTemplateSheets, getUsersTemplateSheets } from './excelExport.ts';
+import {
+  parseOrgImportExcel,
+  parsePetugasImportExcel,
+  parseServicesImportExcel,
+  parseUsersImportExcel,
+} from './excelImport.ts';
 import type { AdminOrgStructureResponse } from '../shared/types.ts';
 
 const sampleOrgRef: Pick<AdminOrgStructureResponse, 'rw' | 'rt' | 'sekolah'> = {
@@ -311,6 +316,52 @@ test('parseServicesImportExcel parses service template rows, normalizes group, a
   assert.equal(parsedCustom[0].payload.kategoriGrup, 'A. Pengaduan');
   assert.equal(parsedCustom[0].payload.statusAktif, false);
   assert.ok(parsedCustom[1].error !== null);
+});
+
+test('parseUsersImportExcel supports USERS template, blank role/status defaults, and PASSWORD_HASH column', () => {
+  const tplBuf = createWorkbookBuffer(getUsersTemplateSheets());
+  const parsedTpl = parseUsersImportExcel(tplBuf, true);
+  assert.equal(parsedTpl.length, 2);
+  assert.equal(parsedTpl[0].error, null);
+  assert.equal(parsedTpl[0].payload.username, 'rw1ampel');
+  assert.equal(parsedTpl[0].payload.password, '123456789');
+
+  const manualBuf = createWorkbookBuffer([
+    {
+      name: 'USERS',
+      rows: [
+        {
+          ID_USER: 'USR-WRG-03',
+          USERNAME: 'rw1ampel',
+          NAMA_LENGKAP: 'Warga Ampel RW 1',
+          EMAIL: '',
+          NO_HP: '',
+          PASSWORD_HASH: 123456789,
+          ROLE: '',
+          STATUS_AKUN: '',
+        },
+        {
+          USERNAME: 'kadesbaru',
+          NAMA_LENGKAP: 'Lurah Baru',
+          PASSWORD: 'PasswordLurah1',
+          ROLE: 'Kepala Kelurahan',
+        },
+      ],
+    },
+  ]);
+
+  const parsedManual = parseUsersImportExcel(manualBuf, true);
+  assert.equal(parsedManual.length, 2);
+  assert.equal(parsedManual[0].error, null);
+  assert.equal(parsedManual[0].payload.role, 'WARGA');
+  assert.equal(parsedManual[0].payload.statusAkun, 'AKTIF');
+  assert.equal(parsedManual[0].payload.password, '123456789');
+  assert.equal(parsedManual[1].error, null);
+  assert.equal(parsedManual[1].payload.role, 'KEPALA_DESA');
+
+  const operatorRestricted = parseUsersImportExcel(manualBuf, false);
+  assert.equal(operatorRestricted[0].error, null);
+  assert.ok(operatorRestricted[1].error !== null);
 });
 
 

@@ -152,6 +152,16 @@ function doPost(e) {
         return jsonResponse(deleteService(payload.idLayanan, token));
       case 'importServicesBatch':
         return jsonResponse(importServicesBatch(payload, token));
+      case 'getUsers':
+        return jsonResponse(getUsers(token));
+      case 'createUserAccount':
+        return jsonResponse(createUserAccount(payload, token));
+      case 'updateUserAccount':
+        return jsonResponse(updateUserAccount(payload, token));
+      case 'deleteUserAccount':
+        return jsonResponse(deleteUserAccount(payload.idUser, token));
+      case 'importUsersBatch':
+        return jsonResponse(importUsersBatch(payload, token));
       case 'getWarga':
         return jsonResponse(getWarga(token));
       case 'verifyWarga':
@@ -506,24 +516,67 @@ function formatDateIsoGas_(val) {
   return String(val).trim().slice(0, 10);
 }
 
+function normalizeRoleGas_(rawRole) {
+  var upper = String(rawRole || '').trim().toUpperCase();
+  if (!upper) return 'WARGA';
+  if (upper === 'SUPER_ADMIN' || upper === 'SUPER ADMIN' || upper === 'ADMIN') return 'SUPER_ADMIN';
+  if (
+    upper === 'KEPALA_DESA' ||
+    upper === 'KEPALA DESA' ||
+    upper === 'KEPALA_KELURAHAN' ||
+    upper === 'KEPALA KELURAHAN' ||
+    upper === 'LURAH'
+  ) {
+    return 'KEPALA_DESA';
+  }
+  if (upper === 'OPERATOR') return 'OPERATOR';
+  if (upper === 'PETUGAS') return 'PETUGAS';
+  return 'WARGA';
+}
+
+function normalizeAccountStatusGas_(rawStatus) {
+  var upper = String(rawStatus || '').trim().toUpperCase();
+  if (!upper) return 'AKTIF';
+  if (upper === 'NONAKTIF') return 'NONAKTIF';
+  if (upper === 'DITOLAK') return 'DITOLAK';
+  if (upper === 'PENDING_VERIFIKASI' || upper === 'MENUNGGU_VERIFIKASI') return 'MENUNGGU_VERIFIKASI';
+  return 'AKTIF';
+}
+
+function verifyGasPassword_(rawInputPassword, storedPasswordField) {
+  var stored = String(storedPasswordField === null || storedPasswordField === undefined ? '' : storedPasswordField).trim();
+  if (!stored) return false;
+  var input = String(rawInputPassword === null || rawInputPassword === undefined ? '' : rawInputPassword);
+  var hashMatch = stored.match(/^([^:]+):([0-9a-f]{64})$/i);
+  if (hashMatch) {
+    return hashSha256_(input, hashMatch[1]).toLowerCase() === hashMatch[2].toLowerCase();
+  }
+  return input === stored;
+}
+
 function buildSessionUserFromRowGas_(userRow) {
+  var idUser = String(userRow.ID_USER || '').trim() || ('USR-ROW-' + (userRow._rowIndex || '0'));
+  var usernameVal = String(userRow.USERNAME || '').trim();
+  var namaVal = String(userRow.NAMA_LENGKAP || '').trim() || usernameVal;
+  var roleVal = normalizeRoleGas_(userRow.ROLE);
+  var statusVal = normalizeAccountStatusGas_(userRow.STATUS_AKUN);
   var wargaProfile = null;
   try {
     var wargaRows = sheetToObjects_('WARGA');
     for (var i = 0; i < wargaRows.length; i++) {
-      if (wargaRows[i].ID_USER === userRow.ID_USER) {
+      if (wargaRows[i].ID_USER && wargaRows[i].ID_USER === idUser) {
         wargaProfile = wargaRows[i];
         break;
       }
     }
   } catch (ignore) {}
   return {
-    idUser: userRow.ID_USER,
-    username: userRow.USERNAME,
-    namaLengkap: userRow.NAMA_LENGKAP,
-    role: userRow.ROLE,
+    idUser: idUser,
+    username: usernameVal,
+    namaLengkap: namaVal,
+    role: roleVal,
     noHp: normalizePhoneRead_(userRow.NO_HP),
-    statusAkun: userRow.STATUS_AKUN || 'AKTIF',
+    statusAkun: statusVal,
     idWarga: wargaProfile ? wargaProfile.ID_WARGA : undefined,
     nikMasked: wargaProfile ? wargaProfile.NIK_MASKED : undefined,
     tanggalLahir: wargaProfile ? formatDateIsoGas_(wargaProfile.TANGGAL_LAHIR) : undefined,
@@ -541,9 +594,9 @@ function getPublicRoleAccounts() {
     var targetRole = roles[r];
     var best = null;
     for (var i = 0; i < users.length; i++) {
-      if (users[i].ROLE === targetRole) {
+      if (normalizeRoleGas_(users[i].ROLE) === targetRole) {
         if (!best) best = users[i];
-        if (users[i].STATUS_AKUN === 'AKTIF') {
+        if (normalizeAccountStatusGas_(users[i].STATUS_AKUN) === 'AKTIF') {
           best = users[i];
           break;
         }
@@ -551,10 +604,10 @@ function getPublicRoleAccounts() {
     }
     if (best) {
       accounts.push({
-        idUser: best.ID_USER,
-        username: best.USERNAME,
-        namaLengkap: best.NAMA_LENGKAP,
-        role: best.ROLE
+        idUser: String(best.ID_USER || '').trim() || ('USR-ROW-' + best._rowIndex),
+        username: String(best.USERNAME || '').trim(),
+        namaLengkap: String(best.NAMA_LENGKAP || '').trim() || String(best.USERNAME || '').trim(),
+        role: normalizeRoleGas_(best.ROLE)
       });
     }
   }
@@ -565,16 +618,20 @@ function authenticateUser(username, password) {
   if (!username || !password) throw new Error('Username dan kata sandi wajib diisi.');
   ensureDefaultSeedAccounts_();
   var users = sheetToObjects_('USERS');
-  var key = String(username).trim().toLowerCase();
+  var rawUsername = String(username).trim();
+  var key = rawUsername.toLowerCase();
   var normInputHp = normalizePhoneRead_(username);
   var found = null;
   for (var i = 0; i < users.length; i++) {
     var u = users[i];
+    var uName = String(u.USERNAME || '').trim().toLowerCase();
+    var uEmail = String(u.EMAIL || '').trim().toLowerCase();
+    var uRawHp = String(u.NO_HP || '').trim();
     var uHp = normalizePhoneRead_(u.NO_HP);
     if (
-      String(u.USERNAME || '').trim().toLowerCase() === key ||
-      String(u.EMAIL || '').trim().toLowerCase() === key ||
-      String(u.NO_HP || '').trim() === String(username).trim() ||
+      (uName && uName === key) ||
+      (uEmail && uEmail === key) ||
+      (uRawHp && uRawHp === rawUsername) ||
       (normInputHp && uHp && uHp === normInputHp)
     ) {
       found = u;
@@ -582,23 +639,36 @@ function authenticateUser(username, password) {
     }
   }
   if (!found) throw new Error('Akun tidak ditemukan.');
-  var parts = String(found.PASSWORD_HASH).split(':');
-  var hashedInput = parts.length === 2 ? parts[0] + ':' + hashSha256_(password, parts[0]) : hashSha256_(password, '');
-  if (hashedInput !== found.PASSWORD_HASH) throw new Error('Kata sandi tidak sesuai.');
-  if (found.STATUS_AKUN !== 'AKTIF') throw new Error('Akun belum diverifikasi atau nonaktif.');
+  if (!verifyGasPassword_(password, found.PASSWORD_HASH)) {
+    throw new Error('Kata sandi tidak sesuai.');
+  }
+  var resolvedStatus = normalizeAccountStatusGas_(found.STATUS_AKUN);
+  if (resolvedStatus !== 'AKTIF') {
+    throw new Error('Akun belum diverifikasi atau nonaktif.');
+  }
+
+  var resolvedId = String(found.ID_USER || '').trim() || ('USR-ROW-' + found._rowIndex);
+  var resolvedUsername = String(found.USERNAME || '').trim();
+  var resolvedNama = String(found.NAMA_LENGKAP || '').trim() || resolvedUsername;
+  var resolvedRole = normalizeRoleGas_(found.ROLE);
 
   var token = Utilities.base64EncodeWebSafe(JSON.stringify({
-    idUser: found.ID_USER,
-    username: found.USERNAME,
-    nama: found.NAMA_LENGKAP,
-    role: found.ROLE,
+    idUser: resolvedId,
+    username: resolvedUsername,
+    nama: resolvedNama,
+    role: resolvedRole,
     exp: Date.now() + CONFIG.SESSION_TTL_HOURS * 3600 * 1000
   }));
   var sig = hashSha256_(token, getSpreadsheet_().getId());
   var fullToken = token + '.' + sig;
 
   try {
-    logActivity_(found, 'LOGIN', found.ID_USER, 'Berhasil masuk ke portal WARGA AMPEL.');
+    logActivity_(
+      { ID_USER: resolvedId, NAMA_LENGKAP: resolvedNama, ROLE: resolvedRole },
+      'LOGIN',
+      resolvedId,
+      'Berhasil masuk ke portal WARGA AMPEL.'
+    );
   } catch (ignore) {}
   return {
     token: fullToken,
@@ -623,37 +693,42 @@ function verifyTokenAndRole_(token, allowedRoles) {
   try {
     var users = sheetToObjects_('USERS');
     for (var i = 0; i < users.length; i++) {
-      if (users[i].ID_USER === payload.idUser) {
+      var rowId = String(users[i].ID_USER || '').trim() || ('USR-ROW-' + users[i]._rowIndex);
+      var rowUsername = String(users[i].USERNAME || '').trim();
+      if (rowId === payload.idUser || (payload.username && rowUsername === payload.username)) {
         liveUser = users[i];
         break;
       }
     }
   } catch (ignore) {}
 
-  if (liveUser && liveUser.STATUS_AKUN === 'NONAKTIF') {
+  var liveStatus = liveUser ? normalizeAccountStatusGas_(liveUser.STATUS_AKUN) : 'AKTIF';
+  if (liveStatus === 'NONAKTIF') {
     throw new Error('Akun Anda dinonaktifkan. Hubungi pengelola kelurahan.');
   }
 
-  var effectiveRole = liveUser ? liveUser.ROLE : payload.role;
+  var effectiveRole = liveUser ? normalizeRoleGas_(liveUser.ROLE) : normalizeRoleGas_(payload.role);
   if (allowedRoles && allowedRoles.indexOf(effectiveRole) === -1) {
     throw new Error('Anda tidak memiliki hak akses untuk tindakan ini.');
   }
 
   if (liveUser) {
+    var liveId = String(liveUser.ID_USER || '').trim() || ('USR-ROW-' + liveUser._rowIndex);
+    var liveUsername = String(liveUser.USERNAME || '').trim();
     return {
-      ID_USER: liveUser.ID_USER,
-      USERNAME: liveUser.USERNAME,
-      NAMA_LENGKAP: liveUser.NAMA_LENGKAP,
-      ROLE: liveUser.ROLE,
+      ID_USER: liveId,
+      USERNAME: liveUsername,
+      NAMA_LENGKAP: String(liveUser.NAMA_LENGKAP || '').trim() || liveUsername,
+      ROLE: effectiveRole,
       NO_HP: normalizePhoneRead_(liveUser.NO_HP),
-      STATUS_AKUN: liveUser.STATUS_AKUN
+      STATUS_AKUN: liveStatus
     };
   }
   return {
     ID_USER: payload.idUser,
     USERNAME: payload.username || '',
     NAMA_LENGKAP: payload.nama,
-    ROLE: payload.role,
+    ROLE: effectiveRole,
     NO_HP: '',
     STATUS_AKUN: 'AKTIF'
   };
@@ -1688,7 +1763,252 @@ function importServicesBatch(payload, token) {
   return { ok: true, count: count };
 }
 
-// --- 7. WARGA, PETUGAS, DRIVE EXPLORER, PENGUMUMAN, PENGATURAN, LOG ---
+// --- 7. KELOLA USERS LOGIN, WARGA, PETUGAS, DRIVE EXPLORER, PENGUMUMAN, PENGATURAN, LOG ---
+function sanitizeAdminUserRowGas_(row) {
+  return {
+    ID_USER: String(row.ID_USER || '').trim() || ('USR-ROW-' + row._rowIndex),
+    USERNAME: String(row.USERNAME || '').trim(),
+    NAMA_LENGKAP: String(row.NAMA_LENGKAP || '').trim() || String(row.USERNAME || '').trim(),
+    EMAIL: String(row.EMAIL || '').trim(),
+    NO_HP: normalizePhoneRead_(row.NO_HP),
+    ROLE: normalizeRoleGas_(row.ROLE),
+    STATUS_AKUN: normalizeAccountStatusGas_(row.STATUS_AKUN),
+    CREATED_AT: String(row.CREATED_AT || '')
+  };
+}
+
+function getUsers(token) {
+  var actor = verifyTokenAndRole_(token, ['SUPER_ADMIN', 'OPERATOR']);
+  var isSuperAdmin = actor.ROLE === 'SUPER_ADMIN';
+  var rows = sheetToObjects_('USERS')
+    .filter(function(r) {
+      return String(r.USERNAME || '').trim() !== '';
+    })
+    .map(sanitizeAdminUserRowGas_)
+    .filter(function(u) {
+      return isSuperAdmin || u.ROLE === 'WARGA';
+    });
+  return { users: rows };
+}
+
+function createUserAccount(payload, token) {
+  var actor = verifyTokenAndRole_(token, ['SUPER_ADMIN', 'OPERATOR']);
+  var isSuperAdmin = actor.ROLE === 'SUPER_ADMIN';
+  var username = String(payload.username || '').trim();
+  var namaLengkap = String(payload.namaLengkap || '').trim();
+  var password = String(payload.password || '');
+  var role = normalizeRoleGas_(payload.role);
+  var statusAkun = normalizeAccountStatusGas_(payload.statusAkun) === 'NONAKTIF' ? 'NONAKTIF' : 'AKTIF';
+
+  if (username.length < 3 || /\s/.test(username)) {
+    throw new Error('Username wajib diisi minimal 3 karakter dan tanpa spasi.');
+  }
+  if (namaLengkap.length < 2) {
+    throw new Error('Nama lengkap wajib diisi minimal 2 karakter.');
+  }
+  if (password.length < 6) {
+    throw new Error('Kata sandi wajib diisi minimal 6 karakter.');
+  }
+  if (!isSuperAdmin && role !== 'WARGA') {
+    throw new Error('Operator hanya dapat membuat akun dengan role WARGA.');
+  }
+
+  var existing = sheetToObjects_('USERS');
+  for (var i = 0; i < existing.length; i++) {
+    if (String(existing[i].USERNAME || '').trim().toLowerCase() === username.toLowerCase()) {
+      throw new Error('Username "' + username + '" sudah digunakan.');
+    }
+  }
+
+  var idUser = String(payload.idUser || '').trim() || ('USR-' + (role === 'WARGA' ? 'WRG' : role.slice(0, 3)) + '-' + Date.now());
+  var email = String(payload.email || '').trim();
+  var noHp = payload.noHp ? formatPhoneForSheet_(payload.noHp) : '';
+  var salt = 'siwarga' + Date.now();
+  var passHash = salt + ':' + hashSha256_(password, salt);
+  var now = new Date().toISOString();
+
+  getSheet_('USERS').appendRow([
+    idUser, username, namaLengkap, email, noHp, passHash, role, statusAkun, '', now
+  ]);
+
+  logActivity_(actor, 'CREATE_USER_ACCOUNT', idUser, 'Menambah akun login ' + username + ' (' + role + ')');
+  return {
+    user: {
+      ID_USER: idUser,
+      USERNAME: username,
+      NAMA_LENGKAP: namaLengkap,
+      EMAIL: email,
+      NO_HP: normalizePhoneRead_(noHp),
+      ROLE: role,
+      STATUS_AKUN: statusAkun,
+      CREATED_AT: now
+    }
+  };
+}
+
+function updateUserAccount(payload, token) {
+  var actor = verifyTokenAndRole_(token, ['SUPER_ADMIN', 'OPERATOR']);
+  var isSuperAdmin = actor.ROLE === 'SUPER_ADMIN';
+  var targetId = String(payload.idUser || '').trim();
+  var rows = sheetToObjects_('USERS');
+  var sh = getSheet_('USERS');
+  var target = null;
+  for (var i = 0; i < rows.length; i++) {
+    var rowId = String(rows[i].ID_USER || '').trim() || ('USR-ROW-' + rows[i]._rowIndex);
+    if (rowId === targetId) {
+      target = rows[i];
+      break;
+    }
+  }
+  if (!target) throw new Error('Akun user tidak ditemukan.');
+  var currentRole = normalizeRoleGas_(target.ROLE);
+  if (!isSuperAdmin && currentRole !== 'WARGA') {
+    throw new Error('Operator hanya dapat mengubah akun Warga.');
+  }
+
+  var nextUsername = typeof payload.username === 'string' && payload.username.trim()
+    ? payload.username.trim()
+    : String(target.USERNAME || '').trim();
+  if (nextUsername.length < 3 || /\s/.test(nextUsername)) {
+    throw new Error('Username minimal 3 karakter dan tanpa spasi.');
+  }
+  for (var j = 0; j < rows.length; j++) {
+    var jId = String(rows[j].ID_USER || '').trim() || ('USR-ROW-' + rows[j]._rowIndex);
+    if (jId !== targetId && String(rows[j].USERNAME || '').trim().toLowerCase() === nextUsername.toLowerCase()) {
+      throw new Error('Username "' + nextUsername + '" sudah digunakan akun lain.');
+    }
+  }
+
+  var nextNama = typeof payload.namaLengkap === 'string' && payload.namaLengkap.trim()
+    ? payload.namaLengkap.trim()
+    : String(target.NAMA_LENGKAP || '').trim();
+  var nextEmail = typeof payload.email === 'string' ? payload.email.trim() : String(target.EMAIL || '');
+  var nextNoHp = payload.noHp !== undefined ? formatPhoneForSheet_(payload.noHp) : target.NO_HP;
+  var nextRole = payload.role ? normalizeRoleGas_(payload.role) : currentRole;
+  if (!isSuperAdmin && nextRole !== 'WARGA') {
+    throw new Error('Operator tidak dapat mengubah role menjadi non-Warga.');
+  }
+  if (targetId === actor.ID_USER && nextRole !== currentRole) {
+    throw new Error('Tidak dapat mengubah role akun yang sedang Anda gunakan.');
+  }
+  var nextStatus = payload.statusAkun
+    ? (String(payload.statusAkun).toUpperCase() === 'NONAKTIF' ? 'NONAKTIF' : 'AKTIF')
+    : normalizeAccountStatusGas_(target.STATUS_AKUN);
+  if (targetId === actor.ID_USER && nextStatus === 'NONAKTIF') {
+    throw new Error('Tidak dapat menonaktifkan akun yang sedang Anda gunakan.');
+  }
+
+  var rowIdx = target._rowIndex;
+  if (!String(target.ID_USER || '').trim()) {
+    sh.getRange(rowIdx, 1).setValue(targetId);
+  }
+  sh.getRange(rowIdx, 2).setValue(nextUsername);
+  sh.getRange(rowIdx, 3).setValue(nextNama);
+  sh.getRange(rowIdx, 4).setValue(nextEmail);
+  sh.getRange(rowIdx, 5).setValue(nextNoHp);
+  if (typeof payload.password === 'string' && payload.password.length > 0) {
+    if (payload.password.length < 6) {
+      throw new Error('Kata sandi baru minimal 6 karakter.');
+    }
+    var salt = 'siwarga' + Date.now();
+    sh.getRange(rowIdx, 6).setValue(salt + ':' + hashSha256_(payload.password, salt));
+  }
+  sh.getRange(rowIdx, 7).setValue(nextRole);
+  sh.getRange(rowIdx, 8).setValue(nextStatus);
+
+  logActivity_(actor, 'UPDATE_USER_ACCOUNT', targetId, 'Memperbarui akun ' + nextUsername);
+  return {
+    user: {
+      ID_USER: targetId,
+      USERNAME: nextUsername,
+      NAMA_LENGKAP: nextNama,
+      EMAIL: nextEmail,
+      NO_HP: normalizePhoneRead_(nextNoHp),
+      ROLE: nextRole,
+      STATUS_AKUN: nextStatus,
+      CREATED_AT: String(target.CREATED_AT || '')
+    }
+  };
+}
+
+function deleteUserAccount(idUser, token) {
+  var actor = verifyTokenAndRole_(token, ['SUPER_ADMIN', 'OPERATOR']);
+  var isSuperAdmin = actor.ROLE === 'SUPER_ADMIN';
+  var targetId = String(idUser || '').trim();
+  if (targetId === actor.ID_USER) {
+    throw new Error('Tidak dapat menghapus akun yang sedang Anda gunakan.');
+  }
+  var rows = sheetToObjects_('USERS');
+  var sh = getSheet_('USERS');
+  for (var i = 0; i < rows.length; i++) {
+    var rowId = String(rows[i].ID_USER || '').trim() || ('USR-ROW-' + rows[i]._rowIndex);
+    if (rowId === targetId) {
+      if (!isSuperAdmin && normalizeRoleGas_(rows[i].ROLE) !== 'WARGA') {
+        throw new Error('Operator hanya dapat menghapus akun Warga.');
+      }
+      sh.deleteRow(rows[i]._rowIndex);
+      logActivity_(actor, 'DELETE_USER_ACCOUNT', targetId, 'Menghapus akun ' + rows[i].USERNAME);
+      return { ok: true };
+    }
+  }
+  throw new Error('Akun user tidak ditemukan.');
+}
+
+function importUsersBatch(payload, token) {
+  var actor = verifyTokenAndRole_(token, ['SUPER_ADMIN', 'OPERATOR']);
+  var isSuperAdmin = actor.ROLE === 'SUPER_ADMIN';
+  var items = payload.items || [];
+  if (!items.length) throw new Error('Daftar akun user kosong.');
+
+  var sh = getSheet_('USERS');
+  var existing = sheetToObjects_('USERS');
+  var existingUsernames = {};
+  for (var e = 0; e < existing.length; e++) {
+    existingUsernames[String(existing[e].USERNAME || '').trim().toLowerCase()] = true;
+  }
+
+  var rowsToAppend = [];
+  var skipped = [];
+  var now = new Date().toISOString();
+  var baseTs = Date.now();
+
+  for (var i = 0; i < items.length; i++) {
+    var item = items[i] || {};
+    var uname = String(item.username || '').trim();
+    var nama = String(item.namaLengkap || '').trim();
+    var pass = String(item.password || '');
+    var role = normalizeRoleGas_(item.role);
+    if (uname.length < 3 || /\s/.test(uname) || nama.length < 2 || pass.length < 6) continue;
+    if (!isSuperAdmin && role !== 'WARGA') {
+      skipped.push(uname);
+      continue;
+    }
+    if (existingUsernames[uname.toLowerCase()]) {
+      skipped.push(uname);
+      continue;
+    }
+    existingUsernames[uname.toLowerCase()] = true;
+    var idUser = String(item.idUser || '').trim() || ('USR-IMP-' + baseTs + '-' + i);
+    var email = String(item.email || '').trim();
+    var noHp = item.noHp ? formatPhoneForSheet_(item.noHp) : '';
+    var salt = 'siwarga' + baseTs + '_' + i;
+    var passHash = salt + ':' + hashSha256_(pass, salt);
+    var statusAkun = String(item.statusAkun || '').toUpperCase() === 'NONAKTIF' ? 'NONAKTIF' : 'AKTIF';
+    rowsToAppend.push([idUser, uname, nama, email, noHp, passHash, role, statusAkun, '', now]);
+  }
+
+  if (rowsToAppend.length === 0) {
+    throw new Error(
+      skipped.length > 0
+        ? 'Semua username (' + skipped.join(', ') + ') sudah terdaftar atau tidak valid.'
+        : 'Tidak ada baris akun user valid yang dapat diimpor.'
+    );
+  }
+  sh.getRange(sh.getLastRow() + 1, 1, rowsToAppend.length, rowsToAppend[0].length).setValues(rowsToAppend);
+  logActivity_(actor, 'IMPORT_USERS', 'USERS', 'Mengimpor ' + rowsToAppend.length + ' akun login dari Excel.');
+  return { ok: true, count: rowsToAppend.length, skipped: skipped };
+}
+
 function getWarga(token) {
   verifyTokenAndRole_(token, ['PETUGAS', 'OPERATOR', 'KEPALA_DESA', 'SUPER_ADMIN']);
   return { warga: sheetToObjects_('WARGA') };

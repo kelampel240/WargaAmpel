@@ -1009,6 +1009,46 @@
   ],
   "LOG_AKTIVITAS": [
     {
+      "ID_LOG": "LOG-1796289769331-446",
+      "WAKTU": "2026-12-03T09:22:49.331Z",
+      "ID_USER": "USR-ADMIN-01",
+      "NAMA_PENGGUNA": "Super Admin Kelurahan Ampel",
+      "ROLE": "SUPER_ADMIN",
+      "AKSI": "DELETE_USER_ACCOUNT",
+      "ID_TERKAIT": "USR-TEST-RW1",
+      "DETAIL": "Menghapus akun login rw_test_01 (WARGA)."
+    },
+    {
+      "ID_LOG": "LOG-1796289769262-265",
+      "WAKTU": "2026-12-03T09:22:49.262Z",
+      "ID_USER": "USR-TEST-RW1",
+      "NAMA_PENGGUNA": "Warga Ampel RW Test",
+      "ROLE": "WARGA",
+      "AKSI": "LOGIN",
+      "ID_TERKAIT": "USR-TEST-RW1",
+      "DETAIL": "Warga Ampel RW Test berhasil masuk ke WARGA AMPEL."
+    },
+    {
+      "ID_LOG": "LOG-1796289769255-343",
+      "WAKTU": "2026-12-03T09:22:49.255Z",
+      "ID_USER": "USR-ADMIN-01",
+      "NAMA_PENGGUNA": "Super Admin Kelurahan Ampel",
+      "ROLE": "SUPER_ADMIN",
+      "AKSI": "CREATE_USER_ACCOUNT",
+      "ID_TERKAIT": "USR-TEST-RW1",
+      "DETAIL": "Menambahkan akun login rw_test_01 (WARGA)."
+    },
+    {
+      "ID_LOG": "LOG-1796289769236-885",
+      "WAKTU": "2026-12-03T09:22:49.236Z",
+      "ID_USER": "USR-ADMIN-01",
+      "NAMA_PENGGUNA": "Super Admin Kelurahan Ampel",
+      "ROLE": "SUPER_ADMIN",
+      "AKSI": "LOGIN",
+      "ID_TERKAIT": "USR-ADMIN-01",
+      "DETAIL": "Super Admin Kelurahan Ampel berhasil masuk ke WARGA AMPEL."
+    },
+    {
       "ID_LOG": "LOG-1795574579546-861",
       "WAKTU": "2026-11-25T02:42:59.546Z",
       "ID_USER": "USR-ADMIN-01",
