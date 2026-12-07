@@ -22,6 +22,13 @@ var CONFIG = {
 var DINAS_PROPOSAL_MESSAGE =
   'Usulan telah disampaikan kepada dinas terkait. Saat ini pemerintah kelurahan sedang menunggu tindak lanjut.';
 
+var DEFAULT_KELURAHAN_SECTIONS_ = [
+  'Seksi Pemerintahan dan Pelayanan Publik',
+  'Seksi Kesejahteraan Rakyat dan Perekonomian',
+  'Seksi Ketentraman, Ketertiban dan Pembangunan',
+  'Sekretaris Kelurahan'
+];
+
 // --- ROUTING ENTRYPOINTS ---
 function doGet(e) {
   var params = (e && e.parameter) ? e.parameter : {};
@@ -41,7 +48,10 @@ function doGet(e) {
     });
   }
   if (action === 'getActiveServices' || action === 'getPublicServices') {
-    return jsonResponse({ services: getActiveServices() });
+    return jsonResponse({ services: getActiveServices(), reportSections: getReportSectionsList_() });
+  }
+  if (action === 'getReportSections') {
+    return jsonResponse(getReportSections());
   }
   if (action === 'getPublicAnnouncements') {
     return jsonResponse(getPublicAnnouncements());
@@ -98,7 +108,11 @@ function doPost(e) {
         return jsonResponse({ ok: true, service: 'WARGA_AMPEL_GAS', desa: CONFIG.NAMA_DESA });
       case 'getPublicServices':
       case 'getActiveServices':
-        return jsonResponse({ services: getActiveServices() });
+        return jsonResponse({ services: getActiveServices(), reportSections: getReportSectionsList_() });
+      case 'getReportSections':
+        return jsonResponse(getReportSections());
+      case 'saveReportSections':
+        return jsonResponse(saveReportSections(payload, token));
       case 'getPublicAnnouncements':
         return jsonResponse(getPublicAnnouncements());
       case 'getPublicRoleAccounts':
@@ -2143,6 +2157,73 @@ function saveSettings(payload, token) {
   });
   logActivity_(actor, 'UPDATE_SETTINGS', 'PENGATURAN', 'Memperbarui konfigurasi sistem WARGA AMPEL.');
   return { settings: sheetToObjects_('PENGATURAN') };
+}
+
+function sanitizeReportSectionsList_(rawList) {
+  if (!Array.isArray(rawList)) return DEFAULT_KELURAHAN_SECTIONS_.slice();
+  var seen = {};
+  var cleaned = [];
+  for (var i = 0; i < rawList.length; i++) {
+    var val = String(rawList[i] || '').trim();
+    if (!val) continue;
+    var key = val.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    cleaned.push(val);
+  }
+  return cleaned.length > 0 ? cleaned : DEFAULT_KELURAHAN_SECTIONS_.slice();
+}
+
+function getReportSectionsList_() {
+  try {
+    var rows = sheetToObjects_('PENGATURAN');
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].KUNCI === 'BIDANG_PELAPORAN' && rows[i].NILAI) {
+        var parsed = parseJsonSafe_(rows[i].NILAI, null);
+        return sanitizeReportSectionsList_(parsed);
+      }
+    }
+  } catch (ignore) {}
+  return DEFAULT_KELURAHAN_SECTIONS_.slice();
+}
+
+function getReportSections() {
+  return { sections: getReportSectionsList_() };
+}
+
+function saveReportSections(payload, token) {
+  var actor = verifyTokenAndRole_(token, ['SUPER_ADMIN']);
+  var raw = payload && Array.isArray(payload.sections) ? payload.sections : [];
+  var cleaned = [];
+  var seen = {};
+  for (var i = 0; i < raw.length; i++) {
+    var val = String(raw[i] || '').trim();
+    if (!val) continue;
+    var key = val.toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = true;
+    cleaned.push(val);
+  }
+  if (cleaned.length === 0) {
+    throw new Error('Minimal harus ada 1 pilihan seksi / bidang pelaporan.');
+  }
+  var sh = getSheet_('PENGATURAN');
+  var existing = sheetToObjects_('PENGATURAN');
+  var matched = null;
+  for (var j = 0; j < existing.length; j++) {
+    if (existing[j].KUNCI === 'BIDANG_PELAPORAN') {
+      matched = existing[j];
+      break;
+    }
+  }
+  var serialized = JSON.stringify(cleaned);
+  if (matched) {
+    sh.getRange(matched._rowIndex, 2).setValue(serialized);
+  } else {
+    sh.appendRow(['BIDANG_PELAPORAN', serialized, 'Daftar pilihan seksi / bidang pelaporan warga (Super Admin)']);
+  }
+  logActivity_(actor, 'UPDATE_REPORT_SECTIONS', 'BIDANG_PELAPORAN', 'Memperbarui ' + cleaned.length + ' pilihan seksi / bidang pelaporan.');
+  return { ok: true, sections: cleaned };
 }
 
 function getLogs(token) {

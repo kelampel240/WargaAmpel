@@ -153,6 +153,7 @@ function setupDatabase() {
     shPengaturan.appendRow(['FOOTER_TELEPON', '(0336) 621-104 / 0811-0000-0003', 'Nomor telepon/WhatsApp layanan pada Footer Beranda']);
     shPengaturan.appendRow(['FOOTER_EMAIL', 'pelayanan@ampel.kelurahan.id', 'Email resmi pelayanan pada Footer Beranda']);
     shPengaturan.appendRow(['FOOTER_JAM_LAYANAN', 'Senin–Jumat, 08.00–14.30 WIB (Portal online aktif 24 jam)', 'Jam layanan kantor kelurahan pada Footer Beranda']);
+    shPengaturan.appendRow(['BIDANG_PELAPORAN', JSON.stringify(['Seksi Pemerintahan dan Pelayanan Publik', 'Seksi Kesejahteraan Rakyat dan Perekonomian', 'Seksi Ketentraman, Ketertiban dan Pembangunan', 'Sekretaris Kelurahan']), 'Daftar pilihan seksi / bidang pelaporan warga']);
   }
 
   // Seed Semua Akun Bawaan (Super Admin, Kades, Operator, Petugas, dan Contoh Warga)

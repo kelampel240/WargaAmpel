@@ -1,9 +1,10 @@
-import { PublicUserSession, ReportStatus } from '../shared/types';
+import { DEFAULT_KELURAHAN_SECTIONS, PublicUserSession, ReportStatus } from '../shared/types';
 import { isValidGasWebAppUrl, mapRestToGasCall } from './gasBridge';
 
 const TOKEN_STORAGE_KEY = 'siwarga_auth_token';
 const USER_STORAGE_KEY = 'siwarga_auth_user';
 const GAS_URL_STORAGE_KEY = 'warga_ampel_gas_url';
+const REPORT_SECTIONS_CACHE_KEY = 'siwarga_report_sections_cache';
 
 export const DEFAULT_GAS_WEB_APP_URL =
   'https://script.google.com/macros/s/AKfycbynL1cGsXjMkFrOuJBRq97Dgd8N3zhNV2iG3jtTD9JOB1xbIugOMcptY-2aJbVbnWajoQ/exec';
@@ -229,6 +230,50 @@ function extractFooterFromSettings(settingsArr: unknown): {
   };
 }
 
+function readCachedReportSections(): string[] {
+  try {
+    const raw = localStorage.getItem(REPORT_SECTIONS_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((x) => String(x || '').trim()).filter(Boolean);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [...DEFAULT_KELURAHAN_SECTIONS];
+}
+
+function writeCachedReportSections(sections: string[]): void {
+  try {
+    if (Array.isArray(sections) && sections.length > 0) {
+      localStorage.setItem(REPORT_SECTIONS_CACHE_KEY, JSON.stringify(sections));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function extractReportSectionsFromSettingsArr(settingsArr: unknown): string[] | null {
+  if (!Array.isArray(settingsArr)) return null;
+  for (const row of settingsArr) {
+    if (row && typeof row === 'object' && 'KUNCI' in row && (row as { KUNCI: unknown }).KUNCI === 'BIDANG_PELAPORAN') {
+      const rawVal = String((row as { NILAI?: unknown }).NILAI || '');
+      try {
+        const parsed = JSON.parse(rawVal);
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.map((x) => String(x || '').trim()).filter(Boolean);
+          if (cleaned.length > 0) return cleaned;
+        }
+      } catch {
+        // ignore invalid json
+      }
+    }
+  }
+  return null;
+}
+
 export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const gasUrl = getGasWebAppUrl();
@@ -255,6 +300,7 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
     const publicGetActions = new Set([
       'ping',
       'getPublicServices',
+      'getReportSections',
       'getPublicAnnouncements',
       'getPublicOrgStructure',
       'getPublicRoleAccounts',
@@ -321,6 +367,44 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
           return { files: [], gasOutdated: true } as unknown as T;
         }
 
+        if (spec.action === 'getReportSections') {
+          if (spec.token) {
+            const fb = await executeGasAction(targetUrl, 'getSettings', {}, spec.token, false);
+            if (fb.ok && !fb.data.error) {
+              const fromSettings = extractReportSectionsFromSettingsArr(fb.data.settings);
+              const resolved = fromSettings || readCachedReportSections();
+              writeCachedReportSections(resolved);
+              return { sections: resolved } as unknown as T;
+            }
+          }
+          return { sections: readCachedReportSections() } as unknown as T;
+        }
+
+        if (spec.action === 'saveReportSections') {
+          const sections = Array.isArray(parsedBody.sections)
+            ? parsedBody.sections.map((x) => String(x || '').trim()).filter(Boolean)
+            : [];
+          const fb = await executeGasAction(
+            targetUrl,
+            'saveSettings',
+            {
+              settings: [
+                {
+                  KUNCI: 'BIDANG_PELAPORAN',
+                  NILAI: JSON.stringify(sections),
+                },
+              ],
+            },
+            spec.token || '',
+            false
+          );
+          if (!fb.ok || fb.data.error) {
+            throw new Error(String(fb.data.error || errMsg));
+          }
+          writeCachedReportSections(sections);
+          return { ok: true, sections, savedViaFallback: true } as unknown as T;
+        }
+
         if (spec.action === 'importServicesBatch') {
           const items = Array.isArray(parsedBody.items) ? parsedBody.items : [];
           let importedCount = 0;
@@ -369,6 +453,22 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
     }
     if (url === '/api/admin/test-gas') {
       return { ok: true, status, preview: rawText.slice(0, 300) } as unknown as T;
+    }
+    if (spec.action === 'getPublicServices') {
+      if (Array.isArray(data.reportSections) && data.reportSections.length > 0) {
+        const cleaned = data.reportSections.map((x) => String(x || '').trim()).filter(Boolean);
+        writeCachedReportSections(cleaned);
+        data.reportSections = cleaned;
+      } else {
+        data.reportSections = readCachedReportSections();
+      }
+    }
+    if (spec.action === 'getReportSections' || spec.action === 'saveReportSections') {
+      if (Array.isArray(data.sections) && data.sections.length > 0) {
+        const cleaned = data.sections.map((x) => String(x || '').trim()).filter(Boolean);
+        writeCachedReportSections(cleaned);
+        data.sections = cleaned;
+      }
     }
     return data as T;
   }

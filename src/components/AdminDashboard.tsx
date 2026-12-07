@@ -525,6 +525,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* Service Builder */}
         {activeTab === 'kelola-layanan' && (
           <ServiceBuilder
+            userRole={user.role}
             services={services}
             petugasList={petugasList}
             onRefresh={() => {

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  DEFAULT_KELURAHAN_SECTIONS,
   REPORT_STATUSES,
   SheetKategoriLayanan,
   SheetKonfigurasiForm,
@@ -891,6 +892,11 @@ function createInitialDatabase(): SiwargaDatabase {
         NILAI: 'Senin–Jumat, 08.00–14.30 WIB (Portal online aktif 24 jam)',
         KETERANGAN: 'Jam layanan kantor kelurahan pada Footer Beranda',
       },
+      {
+        KUNCI: 'BIDANG_PELAPORAN',
+        NILAI: JSON.stringify(DEFAULT_KELURAHAN_SECTIONS),
+        KETERANGAN: 'Daftar pilihan seksi / bidang pelaporan warga (dikelola oleh Super Admin)',
+      },
     ],
     LOG_AKTIVITAS: [
       {
@@ -1760,6 +1766,7 @@ export function loadDatabase(): SiwargaDatabase {
     ['FOOTER_TELEPON', '(0336) 621-104 / 0811-0000-0003', 'Nomor telepon/WhatsApp layanan pada Footer Beranda'],
     ['FOOTER_EMAIL', 'pelayanan@ampel.kelurahan.id', 'Email resmi pelayanan pada Footer Beranda'],
     ['FOOTER_JAM_LAYANAN', 'Senin–Jumat, 08.00–14.30 WIB (Portal online aktif 24 jam)', 'Jam layanan kantor kelurahan pada Footer Beranda'],
+    ['BIDANG_PELAPORAN', JSON.stringify(DEFAULT_KELURAHAN_SECTIONS), 'Daftar pilihan seksi / bidang pelaporan warga (dikelola oleh Super Admin)'],
   ];
   if (parsed.PENGATURAN) {
     berandaDefaults.forEach(([k, v, desc]) => {
@@ -1918,6 +1925,33 @@ export function setSettingValue(db: SiwargaDatabase, key: string, value: string)
     row.NILAI = value;
   } else {
     db.PENGATURAN.push({ KUNCI: key, NILAI: value, KETERANGAN: '' });
+  }
+}
+
+export function sanitizeReportSectionsList(rawList: unknown): string[] {
+  if (!Array.isArray(rawList)) return [...DEFAULT_KELURAHAN_SECTIONS];
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const item of rawList) {
+    const val = String(item ?? '').trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(val);
+  }
+  return cleaned.length > 0 ? cleaned : [...DEFAULT_KELURAHAN_SECTIONS];
+}
+
+export function extractReportSections(settings?: Array<{ KUNCI: string; NILAI: string }>): string[] {
+  if (!Array.isArray(settings)) return [...DEFAULT_KELURAHAN_SECTIONS];
+  const row = settings.find((p) => p.KUNCI === 'BIDANG_PELAPORAN');
+  if (!row || !row.NILAI) return [...DEFAULT_KELURAHAN_SECTIONS];
+  try {
+    const parsed = JSON.parse(row.NILAI);
+    return sanitizeReportSectionsList(parsed);
+  } catch {
+    return [...DEFAULT_KELURAHAN_SECTIONS];
   }
 }
 

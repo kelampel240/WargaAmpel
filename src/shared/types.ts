@@ -20,6 +20,13 @@ export const SERVICE_GROUPS = [
 
 export type ServiceGroup = (typeof SERVICE_GROUPS)[number];
 
+export const DEFAULT_KELURAHAN_SECTIONS: string[] = [
+  'Seksi Pemerintahan dan Pelayanan Publik',
+  'Seksi Kesejahteraan Rakyat dan Perekonomian',
+  'Seksi Ketentraman, Ketertiban dan Pembangunan',
+  'Sekretaris Kelurahan',
+];
+
 export const EVIDENCE_TYPES = [
   'Foto sebelum perbaikan',
   'Foto proses',

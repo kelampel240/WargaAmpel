@@ -24,6 +24,9 @@ export function mapRestToGasCall(
   if (pathname === '/api/public/services' && upperMethod === 'GET') {
     return { action: 'getPublicServices', payload: {} };
   }
+  if (pathname === '/api/public/report-sections' && upperMethod === 'GET') {
+    return { action: 'getReportSections', payload: {} };
+  }
   if (pathname === '/api/public/announcements' && upperMethod === 'GET') {
     return { action: 'getPublicAnnouncements', payload: {} };
   }
@@ -211,6 +214,12 @@ export function mapRestToGasCall(
   }
   if (pathname === '/api/admin/settings' && upperMethod === 'PUT') {
     return { action: 'saveSettings', payload: bodyObj, token: token || undefined };
+  }
+  if (pathname === '/api/admin/report-sections' && upperMethod === 'GET') {
+    return { action: 'getReportSections', payload: {}, token: token || undefined };
+  }
+  if (pathname === '/api/admin/report-sections' && upperMethod === 'PUT') {
+    return { action: 'saveReportSections', payload: bodyObj, token: token || undefined };
   }
   if (pathname === '/api/admin/logs' && upperMethod === 'GET') {
     return { action: 'getLogs', payload: {}, token: token || undefined };

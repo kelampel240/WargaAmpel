@@ -8,7 +8,7 @@ import {
   SearchCheck,
   Send,
 } from 'lucide-react';
-import { PublicUserSession, ServiceWithForm } from '../shared/types';
+import { DEFAULT_KELURAHAN_SECTIONS, PublicUserSession, ServiceWithForm } from '../shared/types';
 import { normalizeIndonesianPhone } from '../shared/orgLogic';
 import { apiFetch, readFileAsBase64 } from '../lib/api';
 import { WizardEntryMode } from './CitizenHome';
@@ -16,28 +16,31 @@ import { WizardEntryMode } from './CitizenHome';
 interface ReportWizardProps {
   mode: WizardEntryMode;
   services: ServiceWithForm[];
+  reportSections?: string[];
   preselectedService?: ServiceWithForm;
   user: PublicUserSession | null;
   onCancel: () => void;
   onTrackTicket: (ticketId: string) => void;
 }
 
-const KELURAHAN_SECTIONS = [
-  'Seksi Pemerintahan dan Pelayanan Publik',
-  'Seksi Kesejahteraan Rakyat dan Perekonomian',
-  'Seksi Ketentraman, Ketertiban dan Pembangunan',
-  'Sekretaris Kelurahan',
-];
-
 export const ReportWizard: React.FC<ReportWizardProps> = ({
   mode,
   services,
+  reportSections,
   preselectedService,
   user,
   onCancel,
   onTrackTicket,
 }) => {
   const isGeneral = mode === 'tidak-tahu';
+  const useSectionOnly = mode === 'pengaduan' && !preselectedService;
+  const sectionChoices = useMemo(
+    () =>
+      Array.isArray(reportSections) && reportSections.length > 0
+        ? reportSections
+        : DEFAULT_KELURAHAN_SECTIONS,
+    [reportSections]
+  );
 
   const groupServices = useMemo(() => {
     if (preselectedService) return services;
@@ -58,7 +61,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
     preselectedService?.ID_LAYANAN || groupServices[0]?.ID_LAYANAN || ''
   );
   const [masalahUtama, setMasalahUtama] = useState<string>(
-    preselectedService?.NAMA_LAYANAN || (mode === 'pengaduan' ? KELURAHAN_SECTIONS[0] : groupServices[0]?.NAMA_LAYANAN || 'Lainnya')
+    preselectedService?.NAMA_LAYANAN || (useSectionOnly ? sectionChoices[0] : groupServices[0]?.NAMA_LAYANAN || 'Lainnya')
   );
   const [uraianMasalah, setUraianMasalah] = useState<string>(
     isGeneral ? 'Saya sedang mengalami masalah ' : ''
@@ -93,6 +96,12 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
   // Sinkronkan layanan bawaan jika daftar layanan selesai dimuat setelah wizard dibuka
   useEffect(() => {
     if (isGeneral) return;
+    if (useSectionOnly) {
+      if (sectionChoices.length > 0 && !sectionChoices.includes(masalahUtama)) {
+        setMasalahUtama(sectionChoices[0]);
+      }
+      return;
+    }
     if (preselectedService) {
       setSelectedServiceId(preselectedService.ID_LAYANAN);
       setMasalahUtama(preselectedService.NAMA_LAYANAN);
@@ -100,11 +109,9 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
     }
     if (!selectedServiceId && groupServices.length > 0) {
       setSelectedServiceId(groupServices[0].ID_LAYANAN);
-      if (mode !== 'pengaduan') {
-        setMasalahUtama(groupServices[0].NAMA_LAYANAN);
-      }
+      setMasalahUtama(groupServices[0].NAMA_LAYANAN);
     }
-  }, [isGeneral, preselectedService, groupServices, selectedServiceId, mode]);
+  }, [isGeneral, useSectionOnly, sectionChoices, masalahUtama, preselectedService, groupServices, selectedServiceId]);
 
   // Sinkronkan profil pelapor saat /api/auth/me memperbarui data dari database
   useEffect(() => {
@@ -157,7 +164,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
         setError('Nomor HP / WhatsApp yang dapat dihubungi wajib diisi.');
         return false;
       }
-      if (!isGeneral && selectedService) {
+      if (!isGeneral && !useSectionOnly && selectedService) {
         for (const f of selectedService.fields) {
           if (!f.WAJIB) continue;
           const v = dynamicValues[f.ID_FIELD];
@@ -188,20 +195,32 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
     setError('');
     setSubmitting(true);
     try {
-      const useGeneral = isGeneral || !selectedService?.ID_LAYANAN;
+      const useGeneral = isGeneral || (!useSectionOnly && !selectedService?.ID_LAYANAN);
       const normalizedHp = normalizeIndonesianPhone(noHpPelapor) || noHpPelapor.trim();
       const payload = {
         isGeneralInquiry: useGeneral,
-        idLayanan: useGeneral ? 'GENERAL_INQUIRY' : selectedService?.ID_LAYANAN,
-        kodeGrup: useGeneral ? 'GENERAL_INQUIRY' : selectedService?.KATEGORI_GRUP,
-        namaLayanan: useGeneral ? 'Saya Tidak Tahu (Perlu Klasifikasi)' : selectedService?.NAMA_LAYANAN,
+        idLayanan: useGeneral
+          ? 'GENERAL_INQUIRY'
+          : useSectionOnly
+          ? 'BIDANG_KELURAHAN'
+          : selectedService?.ID_LAYANAN,
+        kodeGrup: useGeneral
+          ? 'GENERAL_INQUIRY'
+          : useSectionOnly
+          ? 'A. Pengaduan'
+          : selectedService?.KATEGORI_GRUP,
+        namaLayanan: useGeneral
+          ? 'Saya Tidak Tahu (Perlu Klasifikasi)'
+          : useSectionOnly
+          ? masalahUtama
+          : selectedService?.NAMA_LAYANAN,
         masalahUtama: useGeneral ? masalahUtama || 'Belum diklasifikasi' : masalahUtama,
         uraianMasalah: uraianMasalah.trim(),
         namaPelapor: namaPelapor.trim(),
         noHpPelapor: normalizedHp,
         lokasiAlamat: lokasiAlamat.trim(),
         rtRw: rtRw.trim() || 'Kelurahan Ampel',
-        dataFormDinamis: dynamicValues,
+        dataFormDinamis: useSectionOnly ? {} : dynamicValues,
         attachment,
       };
       const res = await apiFetch<{
@@ -359,18 +378,18 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
           <div className="space-y-5">
             <div>
               <h2 className="font-display text-xl font-bold text-slate-900">
-                {mode === 'pengaduan' ? '1. Pilih jenis bidang tujuan' : '1. Layanan apa yang Anda perlukan?'}
+                {useSectionOnly ? '1. Pilih seksi / bidang tujuan' : '1. Layanan apa yang Anda perlukan?'}
               </h2>
               <p className="mt-1 text-base text-slate-700">
-                {mode === 'pengaduan'
-                  ? 'Pilih bidang kelurahan yang sesuai dengan laporan atau keperluan Anda.'
+                {useSectionOnly
+                  ? 'Pilih seksi kelurahan yang sesuai dengan laporan atau keperluan Anda.'
                   : 'Pilih satu pilihan yang paling mendekati keadaan Anda.'}
               </p>
             </div>
 
-            {mode === 'pengaduan' && (
+            {useSectionOnly ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {KELURAHAN_SECTIONS.map((bidang) => {
+                {sectionChoices.map((bidang) => {
                   const active = masalahUtama === bidang;
                   return (
                     <button
@@ -388,30 +407,30 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
                   );
                 })}
               </div>
+            ) : (
+              <div>
+                <label htmlFor="select-service" className="block text-base font-semibold text-slate-900 mb-2">
+                  Pilih jenis layanan:
+                </label>
+                <select
+                  id="select-service"
+                  value={selectedServiceId}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setSelectedServiceId(nextId);
+                    const svc = services.find((s) => s.ID_LAYANAN === nextId);
+                    if (svc) setMasalahUtama(svc.NAMA_LAYANAN);
+                  }}
+                  className="w-full px-4 py-3 text-base border border-slate-300 rounded-xl bg-white text-slate-900"
+                >
+                  {groupServices.map((svc) => (
+                    <option key={svc.ID_LAYANAN} value={svc.ID_LAYANAN}>
+                      {svc.NAMA_LAYANAN} ({svc.KATEGORI_GRUP})
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
-
-            <div>
-              <label htmlFor="select-service" className="block text-base font-semibold text-slate-900 mb-2">
-                {mode === 'pengaduan' ? 'Pilih jenis layanan terkait:' : 'Pilih jenis layanan:'}
-              </label>
-              <select
-                id="select-service"
-                value={selectedServiceId}
-                onChange={(e) => {
-                  const nextId = e.target.value;
-                  setSelectedServiceId(nextId);
-                  const svc = services.find((s) => s.ID_LAYANAN === nextId);
-                  if (svc && mode !== 'pengaduan') setMasalahUtama(svc.NAMA_LAYANAN);
-                }}
-                className="w-full px-4 py-3 text-base border border-slate-300 rounded-xl bg-white text-slate-900"
-              >
-                {groupServices.map((svc) => (
-                  <option key={svc.ID_LAYANAN} value={svc.ID_LAYANAN}>
-                    {svc.NAMA_LAYANAN} ({svc.KATEGORI_GRUP})
-                  </option>
-                ))}
-              </select>
-            </div>
           </div>
         )}
 
@@ -444,7 +463,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
             </div>
 
             {/* Dynamic Service Builder Fields */}
-            {!isGeneral && selectedService && Array.isArray(selectedService.fields) && selectedService.fields.length > 0 && (
+            {!isGeneral && !useSectionOnly && selectedService && Array.isArray(selectedService.fields) && selectedService.fields.length > 0 && (
               <div className="p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
                 <p className="font-display text-base font-bold text-[#0F2942]">
                   Pertanyaan Tambahan: {selectedService.NAMA_LAYANAN}
@@ -704,9 +723,13 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
             </h2>
             <dl className="divide-y divide-slate-200 border border-slate-200 rounded-xl bg-slate-50 px-5 text-base">
               <div className="py-3 flex flex-col sm:flex-row sm:justify-between gap-1">
-                <dt className="text-slate-600">Kategori / Masalah</dt>
+                <dt className="text-slate-600">{useSectionOnly ? 'Bidang / Seksi Tujuan' : 'Kategori / Masalah'}</dt>
                 <dd className="font-semibold text-slate-900">
-                  {isGeneral ? 'Laporan Umum (Saya Tidak Tahu)' : `${selectedService?.NAMA_LAYANAN} (${masalahUtama})`}
+                  {isGeneral
+                    ? 'Laporan Umum (Saya Tidak Tahu)'
+                    : useSectionOnly
+                    ? masalahUtama
+                    : `${selectedService?.NAMA_LAYANAN} (${masalahUtama})`}
                 </dd>
               </div>
               <div className="py-3 flex flex-col sm:flex-row sm:justify-between gap-1">

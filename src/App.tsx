@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, Mail, MapPin, Phone } from 'lucide-react';
 import {
+  DEFAULT_KELURAHAN_SECTIONS,
   PublicBerandaResponse,
   PublicUserSession,
   ServiceWithForm,
@@ -115,6 +116,7 @@ export default function App() {
   const hasInternalHistoryRef = useRef(false);
 
   const [services, setServices] = useState<ServiceWithForm[]>([]);
+  const [reportSections, setReportSections] = useState<string[]>(DEFAULT_KELURAHAN_SECTIONS);
   const [announcements, setAnnouncements] = useState<SheetPengumuman[]>([]);
   const [templateFiles, setTemplateFiles] = useState<SheetContohFile[]>([]);
   const [beranda, setBeranda] = useState<PublicBerandaResponse | null>(null);
@@ -184,12 +186,20 @@ export default function App() {
     setPublicError('');
     try {
       const [svcRes, annRes, berandaRes, filesRes] = await Promise.all([
-        apiFetch<{ services: ServiceWithForm[] }>('/api/public/services'),
+        apiFetch<{ services: ServiceWithForm[]; reportSections?: string[] }>('/api/public/services'),
         apiFetch<{ announcements: SheetPengumuman[] }>('/api/public/announcements'),
         apiFetch<PublicBerandaResponse>('/api/public/beranda').catch(() => null),
         apiFetch<{ files: SheetContohFile[] }>('/api/public/template-files').catch(() => ({ files: [] })),
       ]);
       setServices(Array.isArray(svcRes?.services) ? svcRes.services : []);
+      if (Array.isArray(svcRes?.reportSections) && svcRes.reportSections.length > 0) {
+        setReportSections(svcRes.reportSections);
+      } else {
+        const secRes = await apiFetch<{ sections?: string[] }>('/api/public/report-sections').catch(() => null);
+        if (Array.isArray(secRes?.sections) && secRes.sections.length > 0) {
+          setReportSections(secRes.sections);
+        }
+      }
       setAnnouncements(Array.isArray(annRes?.announcements) ? annRes.announcements : []);
       setTemplateFiles(Array.isArray(filesRes?.files) ? filesRes.files : []);
       if (berandaRes) setBeranda(berandaRes);
@@ -352,6 +362,7 @@ export default function App() {
             <ReportWizard
               mode={wizardState.mode}
               services={services}
+              reportSections={reportSections}
               preselectedService={resolvedWizardPreselected}
               user={user}
               onCancel={handleWizardCancel}

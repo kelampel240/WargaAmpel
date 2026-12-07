@@ -1,6 +1,19 @@
-import React, { useState } from 'react';
-import { Download, FileSpreadsheet, Plus, Trash2, Upload, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Download,
+  FileSpreadsheet,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  DEFAULT_KELURAHAN_SECTIONS,
   FORM_FIELD_TYPES,
   FormFieldType,
   REPORT_STATUSES,
@@ -9,6 +22,7 @@ import {
   ServiceWithForm,
   SheetKonfigurasiForm,
   SheetPetugas,
+  UserRole,
 } from '../shared/types';
 import { apiFetch } from '../lib/api';
 import { downloadServicesTemplate, exportServicesToExcel } from '../lib/excelExport';
@@ -16,6 +30,7 @@ import { ParsedImportRow, parseServicesImportExcel } from '../lib/excelImport';
 import { ExcelImportModal } from './ExcelImportModal';
 
 interface ServiceBuilderProps {
+  userRole: UserRole;
   services: ServiceWithForm[];
   petugasList: SheetPetugas[];
   onRefresh: () => void;
@@ -34,10 +49,132 @@ const FIELD_TYPE_LABELS: Record<FormFieldType, string> = {
 };
 
 export const ServiceBuilder: React.FC<ServiceBuilderProps> = ({
+  userRole,
   services,
   petugasList,
   onRefresh,
 }) => {
+  const isSuperAdmin = userRole === 'SUPER_ADMIN';
+
+  // Super Admin state: Seksi / Bidang Pelaporan
+  const [sections, setSections] = useState<string[]>(DEFAULT_KELURAHAN_SECTIONS);
+  const [sectionsLoading, setSectionsLoading] = useState(true);
+  const [sectionsSaving, setSectionsSaving] = useState(false);
+  const [newSectionName, setNewSectionName] = useState('');
+  const [editingSectionIdx, setEditingSectionIdx] = useState<number | null>(null);
+  const [editingSectionVal, setEditingSectionVal] = useState('');
+  const [sectionError, setSectionError] = useState('');
+  const [sectionMessage, setSectionMessage] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    setSectionsLoading(true);
+    apiFetch<{ sections?: string[] }>('/api/admin/report-sections')
+      .then((res) => {
+        if (!active) return;
+        if (Array.isArray(res?.sections) && res.sections.length > 0) {
+          setSections(res.sections);
+        }
+      })
+      .catch(() => {
+        // retain default list on error
+      })
+      .finally(() => {
+        if (active) setSectionsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const persistSections = async (nextList: string[], successText: string) => {
+    if (!isSuperAdmin) return;
+    setSectionError('');
+    setSectionMessage('');
+    setSectionsSaving(true);
+    try {
+      const res = await apiFetch<{ sections?: string[] }>('/api/admin/report-sections', {
+        method: 'PUT',
+        body: JSON.stringify({ sections: nextList }),
+      });
+      if (Array.isArray(res?.sections) && res.sections.length > 0) {
+        setSections(res.sections);
+      } else {
+        setSections(nextList);
+      }
+      setSectionMessage(successText);
+      onRefresh();
+    } catch (err) {
+      setSectionError((err as Error).message || 'Gagal menyimpan daftar seksi / bidang.');
+    } finally {
+      setSectionsSaving(false);
+    }
+  };
+
+  const handleAddSection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isSuperAdmin) return;
+    const trimmed = newSectionName.trim();
+    if (!trimmed) {
+      setSectionError('Nama seksi atau bidang wajib diisi.');
+      return;
+    }
+    if (sections.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+      setSectionError(`"${trimmed}" sudah ada dalam daftar pilihan.`);
+      return;
+    }
+    const nextList = [...sections, trimmed];
+    setNewSectionName('');
+    await persistSections(nextList, `Berhasil menambahkan "${trimmed}" ke pilihan pelaporan warga.`);
+  };
+
+  const handleSaveEditSection = async (idx: number) => {
+    if (!isSuperAdmin) return;
+    const trimmed = editingSectionVal.trim();
+    if (!trimmed) {
+      setSectionError('Nama seksi / bidang tidak boleh kosong.');
+      return;
+    }
+    if (sections.some((s, i) => i !== idx && s.toLowerCase() === trimmed.toLowerCase())) {
+      setSectionError(`"${trimmed}" sudah ada dalam daftar.`);
+      return;
+    }
+    const nextList = sections.map((s, i) => (i === idx ? trimmed : s));
+    setEditingSectionIdx(null);
+    setEditingSectionVal('');
+    await persistSections(nextList, `Pilihan bidang berhasil diperbarui menjadi "${trimmed}".`);
+  };
+
+  const handleMoveSection = async (idx: number, dir: -1 | 1) => {
+    if (!isSuperAdmin) return;
+    const target = idx + dir;
+    if (target < 0 || target >= sections.length) return;
+    const nextList = [...sections];
+    const [moved] = nextList.splice(idx, 1);
+    nextList.splice(target, 0, moved);
+    await persistSections(nextList, 'Urutan pilihan seksi / bidang berhasil diperbarui.');
+  };
+
+  const handleDeleteSection = async (idx: number) => {
+    if (!isSuperAdmin) return;
+    if (sections.length <= 1) {
+      setSectionError('Minimal harus tersisa 1 pilihan seksi / bidang.');
+      return;
+    }
+    const removed = sections[idx];
+    const nextList = sections.filter((_, i) => i !== idx);
+    await persistSections(nextList, `"${removed}" dihapus dari pilihan pelaporan warga.`);
+  };
+
+  const handleResetDefaultSections = async () => {
+    if (!isSuperAdmin) return;
+    setEditingSectionIdx(null);
+    await persistSections(
+      [...DEFAULT_KELURAHAN_SECTIONS],
+      'Daftar seksi / bidang dikembalikan ke 4 seksi bawaan Kelurahan Ampel.'
+    );
+  };
+
   const [showCreator, setShowCreator] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [confirmDeleteSvc, setConfirmDeleteSvc] = useState<ServiceWithForm | null>(null);
@@ -177,6 +314,176 @@ export const ServiceBuilder: React.FC<ServiceBuilderProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Kelola Pilihan Seksi / Bidang Pelaporan (Khusus Super Admin) */}
+      <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-lg font-bold text-[#0F2942]">
+                Kelola Pilihan Seksi / Bidang Pelaporan
+              </h2>
+              <span className="px-2.5 py-0.5 text-xs font-semibold rounded-md bg-emerald-50 text-[#0B6E4F] border border-emerald-200">
+                Khusus Super Admin
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-slate-600">
+              Daftar seksi atau bidang ini tampil pada langkah pertama formulir pelaporan warga. Hanya Super Admin yang dapat menambah, mengubah, atau menghapus pilihan.
+            </p>
+          </div>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              disabled={sectionsSaving}
+              onClick={handleResetDefaultSections}
+              className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Kembalikan 4 Seksi Bawaan</span>
+            </button>
+          )}
+        </div>
+
+        {sectionError && (
+          <div role="alert" className="p-3 bg-rose-50 border border-rose-300 rounded-xl text-rose-900 text-sm font-medium">
+            {sectionError}
+          </div>
+        )}
+        {sectionMessage && (
+          <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-950 text-sm font-medium">
+            {sectionMessage}
+          </div>
+        )}
+
+        {isSuperAdmin ? (
+          <form onSubmit={handleAddSection} className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              type="text"
+              value={newSectionName}
+              onChange={(e) => setNewSectionName(e.target.value)}
+              placeholder="Tambah seksi / bidang baru (contoh: Seksi Pembangunan & Pemberdayaan)..."
+              aria-label="Nama seksi atau bidang baru"
+              className="flex-1 px-3.5 py-2.5 text-sm border border-slate-300 rounded-xl bg-white text-slate-900"
+            />
+            <button
+              type="submit"
+              disabled={sectionsSaving}
+              className="px-4 py-2.5 bg-[#0B6E4F] text-white text-sm font-bold rounded-xl hover:bg-[#08553d] disabled:opacity-60 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>{sectionsSaving ? 'Menyimpan...' : 'Tambah Seksi / Bidang'}</span>
+            </button>
+          </form>
+        ) : (
+          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-600">
+            Akun Anda saat ini tidak memiliki akses untuk mengubah daftar seksi. Hubungi <strong>Super Admin</strong> jika perlu menambah atau mengubah pilihan bidang.
+          </div>
+        )}
+
+        {sectionsLoading ? (
+          <p className="text-sm text-slate-500">Memuat daftar seksi / bidang...</p>
+        ) : (
+          <ul className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+            {sections.map((sec, idx) => {
+              const isEditing = editingSectionIdx === idx;
+              return (
+                <li
+                  key={`${sec}-${idx}`}
+                  className="px-4 py-3 bg-white flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <span className="w-6 h-6 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                      {idx + 1}
+                    </span>
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        value={editingSectionVal}
+                        onChange={(e) => setEditingSectionVal(e.target.value)}
+                        className="flex-1 px-3 py-1.5 text-sm border border-[#0B6E4F] rounded-lg bg-white text-slate-900"
+                      />
+                    ) : (
+                      <span className="text-sm font-semibold text-slate-900 truncate">{sec}</span>
+                    )}
+                  </div>
+
+                  {isSuperAdmin && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={sectionsSaving}
+                            onClick={() => handleSaveEditSection(idx)}
+                            className="px-2.5 py-1.5 text-xs font-bold bg-[#0B6E4F] text-white rounded-lg hover:bg-[#08553d] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Simpan</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSectionIdx(null);
+                              setEditingSectionVal('');
+                            }}
+                            className="px-2.5 py-1.5 text-xs font-semibold border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            disabled={idx === 0 || sectionsSaving}
+                            onClick={() => handleMoveSection(idx, -1)}
+                            aria-label={`Naikkan urutan ${sec}`}
+                            className="p-1.5 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === sections.length - 1 || sectionsSaving}
+                            onClick={() => handleMoveSection(idx, 1)}
+                            aria-label={`Turunkan urutan ${sec}`}
+                            className="p-1.5 border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sectionsSaving}
+                            onClick={() => {
+                              setEditingSectionIdx(idx);
+                              setEditingSectionVal(sec);
+                              setSectionError('');
+                            }}
+                            className="px-2.5 py-1.5 text-xs font-semibold border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-100 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Ubah</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sections.length <= 1 || sectionsSaving}
+                            onClick={() => handleDeleteSection(idx)}
+                            aria-label={`Hapus ${sec}`}
+                            className="px-2.5 py-1.5 text-xs font-semibold border border-rose-300 text-rose-700 rounded-lg hover:bg-rose-50 disabled:opacity-40 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Hapus</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
       <div className="flex flex-wrap items-center justify-between gap-4">
         <p className="text-sm text-slate-600 max-w-2xl">
           Tambah jenis layanan, impor massal via Excel, atau hapus layanan yang sudah tidak berlaku tanpa mengubah kode sumber. Layanan aktif langsung tampil di halaman warga.

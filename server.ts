@@ -60,8 +60,10 @@ import {
   DRIVE_SUBFOLDERS,
   ensureDriveStructure,
   ensureTicketFolder,
+  extractReportSections,
   getSettingValue,
   loadDatabase,
+  sanitizeReportSectionsList,
   saveDatabase,
   setSettingValue,
   ticketLock,
@@ -401,7 +403,16 @@ async function startServer() {
           ),
         };
       });
-    return res.json({ services: active, groups: SERVICE_GROUPS });
+    return res.json({
+      services: active,
+      groups: SERVICE_GROUPS,
+      reportSections: extractReportSections(db.PENGATURAN),
+    });
+  });
+
+  app.get('/api/public/report-sections', (_req, res) => {
+    const db = loadDatabase();
+    return res.json({ sections: extractReportSections(db.PENGATURAN) });
   });
 
   app.get('/api/public/announcements', (_req, res) => {
@@ -417,11 +428,16 @@ async function startServer() {
     const db = loadDatabase();
 
     const isGeneralInquiry = body.isGeneralInquiry === true || body.idLayanan === 'GENERAL_INQUIRY';
-    const service = isGeneralInquiry
-      ? null
-      : db.KATEGORI_LAYANAN.find((s) => s.ID_LAYANAN === body.idLayanan && s.STATUS_AKTIF);
+    const isBidangReport =
+      !isGeneralInquiry &&
+      (body.idLayanan === 'BIDANG_KELURAHAN' ||
+        (body.kodeGrup === 'A. Pengaduan' && typeof body.masalahUtama === 'string' && body.masalahUtama.trim().length > 0 && !db.KATEGORI_LAYANAN.some((s) => s.ID_LAYANAN === body.idLayanan)));
+    const service =
+      isGeneralInquiry || isBidangReport
+        ? null
+        : db.KATEGORI_LAYANAN.find((s) => s.ID_LAYANAN === body.idLayanan && s.STATUS_AKTIF);
 
-    if (!isGeneralInquiry && !service) {
+    if (!isGeneralInquiry && !isBidangReport && !service) {
       return res.status(400).json({ error: 'Jenis layanan yang dipilih tidak ditemukan atau tidak aktif.' });
     }
 
@@ -505,9 +521,21 @@ async function startServer() {
       NO_HP_PELAPOR: noHpPelapor,
       TANGGAL_LAHIR_VERIFIKASI: tanggalLahir,
       NIK_MASKED_PELAPOR: req.sessionUser?.nikMasked,
-      KODE_GRUP: isGeneralInquiry ? 'GENERAL_INQUIRY' : service!.KATEGORI_GRUP,
-      ID_LAYANAN: isGeneralInquiry ? 'GENERAL_INQUIRY' : service!.ID_LAYANAN,
-      NAMA_LAYANAN: isGeneralInquiry ? 'Saya Tidak Tahu (Perlu Klasifikasi)' : service!.NAMA_LAYANAN,
+      KODE_GRUP: isGeneralInquiry
+        ? 'GENERAL_INQUIRY'
+        : isBidangReport
+        ? 'A. Pengaduan'
+        : service!.KATEGORI_GRUP,
+      ID_LAYANAN: isGeneralInquiry
+        ? 'GENERAL_INQUIRY'
+        : isBidangReport
+        ? 'BIDANG_KELURAHAN'
+        : service!.ID_LAYANAN,
+      NAMA_LAYANAN: isGeneralInquiry
+        ? 'Saya Tidak Tahu (Perlu Klasifikasi)'
+        : isBidangReport
+        ? String(body.namaLayanan || masalahUtama || 'Pelaporan Bidang Kelurahan').trim()
+        : service!.NAMA_LAYANAN,
       JUDUL_LAPORAN: judulLaporan,
       MASALAH_UTAMA: masalahUtama,
       URAIAN_MASALAH: uraianMasalah,
@@ -1732,6 +1760,43 @@ async function startServer() {
     );
     saveDatabase(db);
     return res.json({ settings: db.PENGATURAN });
+  });
+
+  app.get('/api/admin/report-sections', requireAuth(STAFF_ROLES), (_req, res) => {
+    const db = loadDatabase();
+    return res.json({ sections: extractReportSections(db.PENGATURAN) });
+  });
+
+  app.put('/api/admin/report-sections', requireAuth(['SUPER_ADMIN']), (req: AuthedRequest, res) => {
+    const rawSections = req.body?.sections;
+    if (!Array.isArray(rawSections)) {
+      return res.status(400).json({ error: 'Daftar bidang / seksi tidak valid.' });
+    }
+    const cleaned: string[] = [];
+    const seen = new Set<string>();
+    for (const item of rawSections) {
+      const text = String(item ?? '').trim();
+      if (!text) continue;
+      const key = text.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cleaned.push(text);
+    }
+    if (cleaned.length === 0) {
+      return res.status(400).json({ error: 'Minimal harus ada 1 pilihan seksi / bidang pelaporan.' });
+    }
+    const db = loadDatabase();
+    const sanitized = sanitizeReportSectionsList(cleaned);
+    setSettingValue(db, 'BIDANG_PELAPORAN', JSON.stringify(sanitized));
+    appendActivityLog(
+      db,
+      { idUser: req.sessionUser!.idUser, nama: req.sessionUser!.namaLengkap, role: req.sessionUser!.role },
+      'UPDATE_REPORT_SECTIONS',
+      'BIDANG_PELAPORAN',
+      `Memperbarui ${sanitized.length} pilihan seksi / bidang pelaporan warga.`
+    );
+    saveDatabase(db);
+    return res.json({ ok: true, sections: sanitized });
   });
 
   app.post('/api/admin/test-gas', requireAuth(['SUPER_ADMIN']), async (req, res) => {
