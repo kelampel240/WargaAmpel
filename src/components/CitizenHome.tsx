@@ -13,7 +13,6 @@ import {
   FileDown,
   FileText,
   HandHeart,
-  HelpCircle,
   Megaphone,
   PlayCircle,
   SearchCheck,
@@ -609,23 +608,6 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                 Pantau perkembangan tindak lanjut dan bukti penanganan dengan nomor tiket Anda.
               </p>
             </div>
-          </button>
-        </div>
-
-        {/* Preserved Bantuan Umum link */}
-        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <HelpCircle className="w-5 h-5 text-[#0B6E4F] shrink-0" aria-hidden="true" />
-            <p className="text-sm sm:text-base text-slate-800">
-              Belum yakin memilih jenis layanan yang tepat? Cukup ceritakan kebutuhan Anda dengan bahasa sehari-hari.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onStartWizard('tidak-tahu')}
-            className="px-4 py-2 bg-white hover:bg-emerald-100 border border-[#0B6E4F] text-[#0B6E4F] text-sm font-bold rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Saya Tidak Tahu Harus Pilih yang Mana
           </button>
         </div>
       </section>
