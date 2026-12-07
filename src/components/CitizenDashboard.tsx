@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, Download, FileDown, FilePlus2, Landmark, Megaphone } from 'lucide-react';
+import { Bell, CheckCircle2, Download, ExternalLink, FileDown, FilePlus2, FileText, Landmark, Megaphone } from 'lucide-react';
 import {
   CitizenTrackingResponse,
   PublicUserSession,
@@ -147,6 +147,15 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
                       </span>
                     </div>
 
+                    {rep.statusTerbaru === 'Sudah diperbaiki atau ditangani' && (
+                      <div className="mt-3 p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-950 flex items-start gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-[#0B6E4F] shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>
+                          <strong>Penanganan Selesai:</strong> Laporan Anda sudah ditangani oleh petugas Kelurahan Ampel. Buka rincian untuk melihat catatan &amp; bukti penyelesaian.
+                        </span>
+                      </div>
+                    )}
+
                     {rep.pesanKhususDinas && (
                       <div className="mt-3 p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-sm text-indigo-900 flex items-start gap-2">
                         <Landmark className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
@@ -179,22 +188,53 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
                           </div>
                         ))}
                         {(rep.buktiPublik || []).length > 0 && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                            {(rep.buktiPublik || []).map((doc) => (
-                              <a
-                                key={doc.idBukti}
-                                href={doc.previewUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex items-center gap-3 p-2.5 border border-slate-200 rounded-lg hover:bg-slate-50"
-                              >
-                                <CheckCircle2 className="w-5 h-5 text-[#0B6E4F] shrink-0" aria-hidden="true" />
-                                <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-slate-900 truncate">{doc.jenisBukti}</p>
-                                  <p className="text-xs text-slate-500 truncate">{doc.namaFile}</p>
-                                </div>
-                              </a>
-                            ))}
+                          <div className="space-y-2 pt-2">
+                            <p className="text-xs font-bold text-[#0F2942]">
+                              Bukti Penanganan dari Petugas ({(rep.buktiPublik || []).length})
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {(rep.buktiPublik || []).map((doc) => {
+                                const isImg = String(doc.mimeType || '').startsWith('image/');
+                                const linkHref = doc.fileUrl || doc.previewUrl;
+                                return (
+                                  <div
+                                    key={doc.idBukti}
+                                    className="border border-slate-200 rounded-xl overflow-hidden bg-white"
+                                  >
+                                    {isImg ? (
+                                      <img
+                                        src={doc.previewUrl}
+                                        alt={`${doc.jenisBukti} - ${doc.namaFile}`}
+                                        referrerPolicy="no-referrer"
+                                        className="w-full h-40 object-cover bg-slate-100"
+                                      />
+                                    ) : (
+                                      <div className="h-28 bg-slate-100 flex flex-col items-center justify-center p-3">
+                                        <FileText className="w-8 h-8 text-[#0F2942]" aria-hidden="true" />
+                                        <span className="mt-1 text-xs font-medium text-slate-700 truncate max-w-full">
+                                          {doc.namaFile}
+                                        </span>
+                                      </div>
+                                    )}
+                                    <div className="p-3 flex items-center justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <p className="text-sm font-semibold text-slate-900 truncate">{doc.jenisBukti}</p>
+                                        <p className="text-xs text-slate-500 truncate">{formatTanggalIndo(doc.tanggalUpload)}</p>
+                                      </div>
+                                      <a
+                                        href={linkHref}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="px-2.5 py-1.5 text-xs font-semibold text-[#0B6E4F] border border-emerald-300 rounded-lg hover:bg-emerald-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                                      >
+                                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>Lihat</span>
+                                      </a>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
                         )}
                       </div>

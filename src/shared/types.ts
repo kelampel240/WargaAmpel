@@ -638,6 +638,7 @@ export interface CitizenTrackingResponse {
     jenisBukti: EvidenceType;
     tanggalUpload: string;
     previewUrl: string;
+    fileUrl?: string;
   }>;
 }
 

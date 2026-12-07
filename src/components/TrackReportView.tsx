@@ -144,6 +144,18 @@ export const TrackReportView: React.FC<TrackReportViewProps> = ({ initialTicketI
             })()}
           </div>
 
+          {tracking.statusTerbaru === 'Sudah diperbaiki atau ditangani' && (
+            <div className="p-5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-3">
+              <CheckCircle2 className="w-6 h-6 text-[#0B6E4F] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-display font-bold text-emerald-950">Penanganan Laporan Selesai</p>
+                <p className="mt-1 text-base text-emerald-900">
+                  Laporan Anda telah selesai diperbaiki atau ditangani oleh petugas Kelurahan Ampel. Anda dapat memeriksa catatan tindak lanjut dan foto/dokumen bukti penyelesaian di bawah ini.
+                </p>
+              </div>
+            </div>
+          )}
+
           {tracking.pesanKhususDinas && (
             <div className="p-5 bg-indigo-50 border border-indigo-200 rounded-xl flex items-start gap-3">
               <Landmark className="w-6 h-6 text-indigo-800 shrink-0 mt-0.5" aria-hidden="true" />
@@ -223,7 +235,7 @@ export const TrackReportView: React.FC<TrackReportViewProps> = ({ initialTicketI
                         <p className="text-xs text-slate-600">{formatTanggalIndo(doc.tanggalUpload)}</p>
                       </div>
                       <a
-                        href={doc.previewUrl}
+                        href={doc.fileUrl || doc.previewUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="px-3 py-1.5 text-sm font-semibold text-[#0B6E4F] border border-emerald-300 rounded-lg hover:bg-emerald-50 whitespace-nowrap shrink-0"

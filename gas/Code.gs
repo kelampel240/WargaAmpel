@@ -1111,15 +1111,16 @@ function getReportStatus(ticketId, last4Hp) {
     return b.ID_LAPORAN === found.ID_LAPORAN && b.VISIBILITAS === 'PUBLIK_WARGA';
   });
   var buktiPublik = buktiPublikRaw.map(function(b) {
-    var lower = String(b.NAMA_FILE || '').toLowerCase();
-    var mime = lower.indexOf('.pdf') > -1 ? 'application/pdf' : (lower.indexOf('.png') > -1 ? 'image/png' : 'image/jpeg');
+    var mime = inferMimeFromNameGas_(b.NAMA_FILE, b.MIME_TYPE);
     return {
       idBukti: b.ID_BUKTI,
+      idUpdate: b.ID_UPDATE || '',
       namaFile: b.NAMA_FILE,
       jenisBukti: b.JENIS_BUKTI,
       mimeType: mime,
       tanggalUpload: String(b.TANGGAL_UPLOAD),
-      previewUrl: b.DRIVE_URL
+      previewUrl: buildPublicEvidencePreviewUrlGas_(b, mime),
+      fileUrl: b.DRIVE_URL
     };
   });
 
@@ -1147,13 +1148,30 @@ function getReportStatus(ticketId, last4Hp) {
   };
 }
 
+function inferMimeFromNameGas_(fileName, explicitMime) {
+  if (explicitMime && String(explicitMime).trim()) return String(explicitMime).trim();
+  var lower = String(fileName || '').toLowerCase();
+  if (lower.indexOf('.pdf') > -1) return 'application/pdf';
+  if (lower.indexOf('.png') > -1) return 'image/png';
+  return 'image/jpeg';
+}
+
+function buildPublicEvidencePreviewUrlGas_(doc, mimeOpt) {
+  var mime = mimeOpt || inferMimeFromNameGas_(doc.NAMA_FILE, doc.MIME_TYPE);
+  var fileId = String(doc.DRIVE_FILE_ID || '').trim();
+  if (mime.indexOf('image/') === 0 && fileId) {
+    return 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1200';
+  }
+  return String(doc.DRIVE_URL || '');
+}
+
 function buildCitizenTrackingItem_(found, allFollowUps, allDocs) {
   var followUps = allFollowUps
     .filter(function(u) { return u.ID_LAPORAN === found.ID_LAPORAN; })
     .map(function(u) {
       return {
         idUpdate: u.ID_UPDATE,
-        tanggalUpdate: String(u.TANGGAL_UPDATE),
+        tanggalUpdate: u.TANGGAL_UPDATE instanceof Date ? u.TANGGAL_UPDATE.toISOString().slice(0, 10) : String(u.TANGGAL_UPDATE),
         status: u.STATUS,
         keterangan: u.KETERANGAN,
         dinasTujuan: u.DINAS_TUJUAN || '',
@@ -1164,14 +1182,16 @@ function buildCitizenTrackingItem_(found, allFollowUps, allDocs) {
   var buktiPublik = allDocs
     .filter(function(b) { return b.ID_LAPORAN === found.ID_LAPORAN && b.VISIBILITAS === 'PUBLIK_WARGA'; })
     .map(function(b) {
+      var mime = inferMimeFromNameGas_(b.NAMA_FILE, b.MIME_TYPE);
       return {
         idBukti: b.ID_BUKTI,
         idUpdate: b.ID_UPDATE,
         namaFile: b.NAMA_FILE,
-        mimeType: b.MIME_TYPE || 'image/jpeg',
+        mimeType: mime,
         jenisBukti: b.JENIS_BUKTI,
         tanggalUpload: String(b.TANGGAL_UPLOAD),
-        previewUrl: b.DRIVE_URL
+        previewUrl: buildPublicEvidencePreviewUrlGas_(b, mime),
+        fileUrl: b.DRIVE_URL
       };
     });
   var showDinas =
@@ -1197,8 +1217,14 @@ function getCitizenDashboard(token) {
   var actor = verifyTokenAndRole_(token, null);
   var allFollowUps = sheetToObjects_('TINDAK_LANJUT');
   var allDocs = sheetToObjects_('BUKTI_DOKUMEN');
+  var actorHp = normalizePhoneRead_(actor.NO_HP || '');
   var myReports = sheetToObjects_('LAPORAN')
-    .filter(function(r) { return r.ID_USER_PELAPOR === actor.ID_USER; })
+    .filter(function(r) {
+      return (
+        r.ID_USER_PELAPOR === actor.ID_USER ||
+        (actorHp && normalizePhoneRead_(r.NO_HP_PELAPOR) === actorHp)
+      );
+    })
     .map(function(r) { return buildCitizenTrackingItem_(r, allFollowUps, allDocs); });
   var notifications = sheetToObjects_('NOTIFIKASI').filter(function(n) {
     return n.TARGET_USER_ID === actor.ID_USER || n.TARGET_ROLE === 'ALL';
@@ -1415,9 +1441,53 @@ function saveFollowUp(payload, token) {
       shLap.getRange(target._rowIndex, pjNameCol).setValue(payload.namaPetugasTugas || actor.NAMA_LENGKAP);
     }
 
-    logActivity_(actor, 'SAVE_FOLLOWUP', target.ID_LAPORAN, 'Status diubah ke ' + payload.status);
+    var createdEvidence = null;
+    if (payload.evidenceUpload && payload.evidenceUpload.base64) {
+      var ev = payload.evidenceUpload;
+      var folder = getOrCreateTicketFolder_(target.ID_LAPORAN);
+      createdEvidence = saveBlobToDriveAndSheet_(
+        folder,
+        target.ID_LAPORAN,
+        updId,
+        ev.fileName || ('bukti_' + target.ID_LAPORAN + '.jpg'),
+        ev.mimeType || 'image/jpeg',
+        ev.base64,
+        ev.jenisBukti || (payload.status === 'Sudah diperbaiki atau ditangani' ? 'Foto sesudah perbaikan' : 'Dokumen pendukung lainnya'),
+        actor.NAMA_LENGKAP,
+        ev.visibilitas === 'INTERNAL_DESA' ? 'INTERNAL_DESA' : 'PUBLIK_WARGA'
+      );
+    }
+
+    if (target.ID_USER_PELAPOR) {
+      try {
+        getSheet_('NOTIFIKASI').appendRow([
+          'NTF-UPD-' + Date.now(),
+          target.ID_USER_PELAPOR,
+          'WARGA',
+          target.ID_LAPORAN,
+          'Status ' + target.ID_LAPORAN + ': ' + payload.status,
+          String(payload.keterangan).trim(),
+          false,
+          now
+        ]);
+      } catch (ignore) {}
+    }
+
+    logActivity_(
+      actor,
+      'SAVE_FOLLOWUP',
+      target.ID_LAPORAN,
+      'Status diubah ke ' + payload.status + (createdEvidence ? ' + bukti ' + createdEvidence.NAMA_FILE : '')
+    );
     var detail = getReportDetail(target.ID_LAPORAN, token);
-    return { ok: true, idUpdate: updId, report: detail.report, followUps: detail.followUps };
+    return {
+      ok: true,
+      idUpdate: updId,
+      report: detail.report,
+      followUps: detail.followUps,
+      evidence: createdEvidence,
+      evidenceList: detail.evidence
+    };
   } finally {
     lock.releaseLock();
   }
@@ -1518,7 +1588,11 @@ function saveBlobToDriveAndSheet_(folder, idLaporan, idUpdate, fileName, mimeTyp
   }
   var blob = Utilities.newBlob(bytes, mimeType, fileName);
   var file = folder.createFile(blob);
-  trySetSharing_(file, DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW);
+  if (visibilitas === 'PUBLIK_WARGA') {
+    trySetSharing_(file, DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } else {
+    trySetSharing_(file, DriveApp.Access.PRIVATE, DriveApp.Permission.VIEW);
+  }
 
   var idBukti = 'BKT-' + Date.now();
   var now = new Date().toISOString();
@@ -1535,7 +1609,11 @@ function saveBlobToDriveAndSheet_(folder, idLaporan, idUpdate, fileName, mimeTyp
     MIME_TYPE: mimeType,
     UKURAN_BYTES: bytes.length,
     DRIVE_FOLDER_SUB: '01_LAPORAN_WARGA/' + idLaporan,
+    DRIVE_FILE_ID: file.getId(),
     DRIVE_URL: file.getUrl(),
+    PREVIEW_URL: String(mimeType).toLowerCase().indexOf('image/') === 0
+      ? ('https://drive.google.com/thumbnail?id=' + file.getId() + '&sz=w1200')
+      : file.getUrl(),
     TANGGAL_UPLOAD: now,
     DIUNGGAH_OLEH: uploader,
     VISIBILITAS: visibilitas

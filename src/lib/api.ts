@@ -470,6 +470,26 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
         data.sections = cleaned;
       }
     }
+    if (spec.action === 'saveFollowUp' && parsedBody.evidenceUpload && typeof parsedBody.evidenceUpload === 'object' && !data.evidence) {
+      const evObj = parsedBody.evidenceUpload as Record<string, unknown>;
+      if (typeof evObj.base64 === 'string' && evObj.base64.length > 0) {
+        const upRes = await executeGasAction(
+          targetUrl,
+          'uploadEvidence',
+          {
+            idLaporan: spec.payload.idLaporan,
+            idUpdate: data.idUpdate || `UPD-${Date.now()}`,
+            ...evObj,
+          },
+          spec.token || '',
+          false
+        );
+        if (!upRes.ok || upRes.data.error) {
+          throw new Error(String(upRes.data.error || 'Status tersimpan, tetapi gagal mengunggah file bukti ke Google Drive.'));
+        }
+        return { ...data, evidence: upRes.data.bukti || upRes.data } as unknown as T;
+      }
+    }
     return data as T;
   }
 

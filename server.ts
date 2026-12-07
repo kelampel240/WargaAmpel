@@ -703,8 +703,12 @@ async function startServer() {
   app.get('/api/citizen/dashboard', requireAuth(['WARGA', 'SUPER_ADMIN', 'OPERATOR', 'PETUGAS', 'KEPALA_DESA']), (req: AuthedRequest, res) => {
     const db = loadDatabase();
     const uid = req.sessionUser!.idUser;
+    const userPhone = normalizeIndonesianPhone(req.sessionUser?.noHp || '');
     const myReports = db.LAPORAN.filter(
-      (r) => r.ID_USER_PELAPOR === uid || (req.sessionUser?.idWarga && r.ID_WARGA === req.sessionUser.idWarga)
+      (r) =>
+        r.ID_USER_PELAPOR === uid ||
+        (req.sessionUser?.idWarga && r.ID_WARGA === req.sessionUser.idWarga) ||
+        (Boolean(userPhone) && normalizeIndonesianPhone(r.NO_HP_PELAPOR) === userPhone)
     ).map((r) => sanitizeReportForCitizenTracking(r, db.TINDAK_LANJUT, db.BUKTI_DOKUMEN));
 
     const notifications = db.NOTIFIKASI.filter(
