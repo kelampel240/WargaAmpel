@@ -75,6 +75,7 @@ interface AdminDashboardProps {
   user: PublicUserSession;
   onServicesChanged: () => void;
   initialTab?: SidebarModule;
+  onTabChange?: (tab: SidebarModule) => void;
 }
 
 const SIDEBAR_ITEMS: Array<{
@@ -113,6 +114,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   user,
   onServicesChanged,
   initialTab = 'dashboard',
+  onTabChange,
 }) => {
   const [activeTab, setActiveTab] = useState<SidebarModule>(initialTab);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -120,6 +122,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  const handleSelectTab = (tab: SidebarModule) => {
+    setActiveTab(tab);
+    setMobileMenuOpen(false);
+    onTabChange?.(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const [stats, setStats] = useState<AdminDashboardStats | null>(null);
   const [reports, setReports] = useState<SheetLaporan[]>([]);
@@ -231,7 +240,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setActiveTab(item.id)}
+                onClick={() => handleSelectTab(item.id)}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors text-left cursor-pointer ${
                   active
                     ? 'bg-[#0F2942] text-white font-semibold'
@@ -268,10 +277,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileMenuOpen(false);
-                    }}
+                    onClick={() => handleSelectTab(item.id)}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg text-left ${
                       activeTab === item.id ? 'bg-[#0F2942] text-white' : 'text-slate-700'
                     }`}

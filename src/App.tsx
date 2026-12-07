@@ -1,4 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
+import React, { Component, ErrorInfo, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, Mail, MapPin, Phone } from 'lucide-react';
 import {
   PublicBerandaResponse,
@@ -8,6 +8,7 @@ import {
   SheetPengumuman,
 } from './shared/types';
 import { apiFetch, clearAuth, getStoredToken, getStoredUser, persistAuth } from './lib/api';
+import { AppHashState, buildHashFromState, parseHashToState } from './lib/hashRouter';
 import { Navbar, PublicRoute } from './components/Navbar';
 import { CitizenHome, WizardEntryMode } from './components/CitizenHome';
 import { ReportWizard } from './components/ReportWizard';
@@ -59,19 +60,60 @@ class AppErrorBoundary extends Component<
 }
 
 export default function App() {
-  const [route, setRoute] = useState<PublicRoute>('home');
+  const initialUser = getStoredUser();
+  const initialParsed = parseHashToState(typeof window !== 'undefined' ? window.location.hash : '');
+
+  const resolveAuthorizedState = (
+    parsed: AppHashState,
+    currentUser: PublicUserSession | null
+  ): AppHashState => {
+    if (parsed.kind === 'route') {
+      if (parsed.route === 'admin' && (!currentUser || currentUser.role === 'WARGA')) {
+        return { kind: 'route', route: 'home' };
+      }
+      if (parsed.route === 'citizen-dashboard' && !currentUser) {
+        return { kind: 'route', route: 'home' };
+      }
+    }
+    return parsed;
+  };
+
+  const bootState = resolveAuthorizedState(initialParsed, initialUser);
+
+  const [route, setRoute] = useState<PublicRoute>(
+    bootState.kind === 'route' ? (bootState.route as PublicRoute) : 'home'
+  );
   const [wizardState, setWizardState] = useState<{
     open: boolean;
     mode: WizardEntryMode;
     preselected?: ServiceWithForm;
-  }>({ open: false, mode: 'pengaduan' });
+    serviceId?: string;
+  }>(
+    bootState.kind === 'wizard'
+      ? { open: true, mode: bootState.mode, serviceId: bootState.serviceId }
+      : { open: false, mode: 'pengaduan' }
+  );
 
-  const [trackPrefill, setTrackPrefill] = useState('');
+  const [selectedServiceId, setSelectedServiceId] = useState<string | null>(
+    bootState.kind === 'route' && bootState.route === 'services' ? bootState.serviceId || null : null
+  );
+  const [trackPrefill, setTrackPrefill] = useState(
+    bootState.kind === 'route' && bootState.route === 'track' ? bootState.ticketId || '' : ''
+  );
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [adminInitialTab, setAdminInitialTab] = useState<SidebarModule>('dashboard');
+  const [adminInitialTab, setAdminInitialTab] = useState<SidebarModule>(
+    bootState.kind === 'route' && bootState.route === 'admin' && bootState.adminTab
+      ? (bootState.adminTab as SidebarModule)
+      : 'dashboard'
+  );
   const [servicesResetNonce, setServicesResetNonce] = useState(0);
 
-  const [user, setUser] = useState<PublicUserSession | null>(() => getStoredUser());
+  const [user, setUser] = useState<PublicUserSession | null>(() => initialUser);
+  const userRef = useRef<PublicUserSession | null>(initialUser);
+  userRef.current = user;
+
+  const hasInternalHistoryRef = useRef(false);
+
   const [services, setServices] = useState<ServiceWithForm[]>([]);
   const [announcements, setAnnouncements] = useState<SheetPengumuman[]>([]);
   const [templateFiles, setTemplateFiles] = useState<SheetContohFile[]>([]);
@@ -79,6 +121,62 @@ export default function App() {
   const [berandaLoading, setBerandaLoading] = useState(true);
   const [publicLoading, setPublicLoading] = useState(true);
   const [publicError, setPublicError] = useState('');
+
+  const applyHashState = useCallback(
+    (nextState: AppHashState, currentUser: PublicUserSession | null) => {
+      const safe = resolveAuthorizedState(nextState, currentUser);
+      if (safe.kind === 'wizard') {
+        setWizardState((prev) => ({
+          open: true,
+          mode: safe.mode,
+          serviceId: safe.serviceId,
+          preselected:
+            prev.preselected && prev.preselected.ID_LAYANAN === safe.serviceId
+              ? prev.preselected
+              : undefined,
+        }));
+        return;
+      }
+
+      setWizardState((w) => ({ ...w, open: false }));
+      setRoute(safe.route as PublicRoute);
+      if (safe.route === 'services') {
+        setSelectedServiceId(safe.serviceId || null);
+      } else {
+        setSelectedServiceId(null);
+      }
+      if (safe.route === 'track') {
+        setTrackPrefill(safe.ticketId || '');
+      }
+      if (safe.route === 'admin') {
+        setAdminInitialTab((safe.adminTab as SidebarModule) || 'dashboard');
+      }
+    },
+    []
+  );
+
+  const commitHashNavigation = useCallback(
+    (nextState: AppHashState, options?: { replace?: boolean; scrollTop?: boolean; userOverride?: PublicUserSession | null }) => {
+      const effectiveUser =
+        options && 'userOverride' in options ? options.userOverride ?? null : userRef.current;
+      const safe = resolveAuthorizedState(nextState, effectiveUser);
+      const nextHash = buildHashFromState(safe);
+      const nextUrl = `${window.location.pathname}${window.location.search}${nextHash}`;
+
+      if (options?.replace) {
+        window.history.replaceState({ siwargaInternal: true }, '', nextUrl);
+      } else if (window.location.hash !== nextHash) {
+        window.history.pushState({ siwargaInternal: true }, '', nextUrl);
+        hasInternalHistoryRef.current = true;
+      }
+
+      applyHashState(safe, effectiveUser);
+      if (options?.scrollTop !== false) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [applyHashState]
+  );
 
   const loadPublicData = async () => {
     setPublicLoading(true);
@@ -107,59 +205,136 @@ export default function App() {
 
   useEffect(() => {
     loadPublicData();
+
+    // Ensure initial URL has an explicit internal hash without breaking query params
+    if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
+      const defaultHash = buildHashFromState(bootState);
+      window.history.replaceState(
+        { siwargaInternal: true },
+        '',
+        `${window.location.pathname}${window.location.search}${defaultHash}`
+      );
+    }
+
+    const handlePopOrHashChange = () => {
+      const parsed = parseHashToState(window.location.hash);
+      const safe = resolveAuthorizedState(parsed, userRef.current);
+      const safeHash = buildHashFromState(safe);
+      if (window.location.hash !== safeHash) {
+        window.history.replaceState(
+          { siwargaInternal: true },
+          '',
+          `${window.location.pathname}${window.location.search}${safeHash}`
+        );
+      }
+      applyHashState(safe, userRef.current);
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
+
+    window.addEventListener('popstate', handlePopOrHashChange);
+    window.addEventListener('hashchange', handlePopOrHashChange);
+
     const token = getStoredToken();
     if (token) {
       apiFetch<{ user: PublicUserSession }>('/api/auth/me')
         .then((res) => {
           if (res?.user) {
             setUser(res.user);
+            userRef.current = res.user;
             persistAuth(token, res.user);
           }
         })
         .catch(() => {
           clearAuth();
           setUser(null);
+          userRef.current = null;
+          const current = parseHashToState(window.location.hash);
+          if (
+            current.kind === 'route' &&
+            (current.route === 'admin' || current.route === 'citizen-dashboard')
+          ) {
+            commitHashNavigation({ kind: 'route', route: 'home' }, { replace: true, userOverride: null });
+          }
         });
     }
+
+    return () => {
+      window.removeEventListener('popstate', handlePopOrHashChange);
+      window.removeEventListener('hashchange', handlePopOrHashChange);
+    };
   }, []);
 
   const handleNavigate = (nextRoute: PublicRoute) => {
-    setWizardState((w) => ({ ...w, open: false }));
     if (nextRoute === 'admin' && (!user || user.role === 'WARGA')) {
       setShowAuthModal(true);
       return;
     }
-    if (nextRoute === 'admin') {
-      setAdminInitialTab('dashboard');
-    }
     if (nextRoute === 'services') {
       setServicesResetNonce((n) => n + 1);
+      commitHashNavigation({ kind: 'route', route: 'services', serviceId: undefined });
+      return;
     }
-    setRoute(nextRoute);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (nextRoute === 'admin') {
+      commitHashNavigation({ kind: 'route', route: 'admin', adminTab: 'dashboard' });
+      return;
+    }
+    commitHashNavigation({ kind: 'route', route: nextRoute });
   };
 
   const handleStartWizard = (mode: WizardEntryMode, preselected?: ServiceWithForm) => {
-    setWizardState({ open: true, mode, preselected });
+    setWizardState({
+      open: true,
+      mode,
+      preselected,
+      serviceId: preselected?.ID_LAYANAN,
+    });
+    const nextHash = buildHashFromState({
+      kind: 'wizard',
+      mode,
+      serviceId: preselected?.ID_LAYANAN,
+    });
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(
+        { siwargaInternal: true },
+        '',
+        `${window.location.pathname}${window.location.search}${nextHash}`
+      );
+      hasInternalHistoryRef.current = true;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleWizardCancel = () => {
+    if (hasInternalHistoryRef.current) {
+      window.history.back();
+      return;
+    }
+    const fallbackRoute: PublicRoute = user?.role === 'WARGA' ? 'citizen-dashboard' : 'home';
+    commitHashNavigation({ kind: 'route', route: fallbackRoute });
   };
 
   const handleAuthSuccess = (authedUser: PublicUserSession) => {
     setUser(authedUser);
+    userRef.current = authedUser;
     setShowAuthModal(false);
-    setWizardState((w) => ({ ...w, open: false }));
-    if (authedUser.role === 'WARGA') {
-      setRoute('citizen-dashboard');
-    } else {
-      setRoute('admin');
-    }
+    const targetRoute: PublicRoute = authedUser.role === 'WARGA' ? 'citizen-dashboard' : 'admin';
+    commitHashNavigation(
+      { kind: 'route', route: targetRoute, adminTab: targetRoute === 'admin' ? 'dashboard' : undefined },
+      { userOverride: authedUser }
+    );
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleLogout = () => {
     clearAuth();
     setUser(null);
-    setRoute('home');
+    userRef.current = null;
+    commitHashNavigation({ kind: 'route', route: 'home' }, { userOverride: null });
   };
+
+  const resolvedWizardPreselected =
+    wizardState.preselected ||
+    (wizardState.serviceId ? services.find((s) => s.ID_LAYANAN === wizardState.serviceId) : undefined);
 
   return (
     <AppErrorBoundary>
@@ -177,13 +352,11 @@ export default function App() {
             <ReportWizard
               mode={wizardState.mode}
               services={services}
-              preselectedService={wizardState.preselected}
+              preselectedService={resolvedWizardPreselected}
               user={user}
-              onCancel={() => setWizardState((w) => ({ ...w, open: false }))}
+              onCancel={handleWizardCancel}
               onTrackTicket={(ticketId) => {
-                setWizardState((w) => ({ ...w, open: false }));
-                setTrackPrefill(ticketId);
-                setRoute('track');
+                commitHashNavigation({ kind: 'route', route: 'track', ticketId });
               }}
             />
           ) : route === 'track' ? (
@@ -201,6 +374,12 @@ export default function App() {
             <AdminDashboard
               user={user}
               initialTab={adminInitialTab}
+              onTabChange={(tab) => {
+                commitHashNavigation(
+                  { kind: 'route', route: 'admin', adminTab: tab },
+                  { scrollTop: false }
+                );
+              }}
               onServicesChanged={loadPublicData}
             />
           ) : (
@@ -220,6 +399,24 @@ export default function App() {
                   ? 'announcements'
                   : 'home'
               }
+              selectedServiceId={selectedServiceId}
+              onSelectServiceForForms={(svc) => {
+                if (svc) {
+                  commitHashNavigation({
+                    kind: 'route',
+                    route: 'services',
+                    serviceId: svc.ID_LAYANAN,
+                  });
+                } else if (hasInternalHistoryRef.current) {
+                  window.history.back();
+                } else {
+                  commitHashNavigation({
+                    kind: 'route',
+                    route: 'services',
+                    serviceId: undefined,
+                  });
+                }
+              }}
               onStartWizard={handleStartWizard}
               onGoTrack={() => handleNavigate('track')}
               onGoAllAnnouncements={() => handleNavigate('announcements')}

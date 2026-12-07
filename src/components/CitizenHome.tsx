@@ -70,6 +70,8 @@ interface CitizenHomeProps {
   onGoStruktur?: () => void;
   activeSection?: 'home' | 'services' | 'announcements';
   servicesResetNonce?: number;
+  selectedServiceId?: string | null;
+  onSelectServiceForForms?: (svc: ServiceWithForm | null) => void;
 }
 
 const BerandaImageFrame: React.FC<{
@@ -123,19 +125,37 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
   onGoStruktur,
   activeSection = 'home',
   servicesResetNonce = 0,
+  selectedServiceId,
+  onSelectServiceForForms,
 }) => {
   const [selectedGroup, setSelectedGroup] = useState<ServiceGroup | 'ALL'>('ALL');
-  const [selectedServiceForForms, setSelectedServiceForForms] = useState<ServiceWithForm | null>(
-    null
-  );
+  const [localSelectedServiceId, setLocalSelectedServiceId] = useState<string | null>(null);
   const [programFilter, setProgramFilter] = useState<ProgramStatus | 'SEMUA'>('SEMUA');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
-    setSelectedServiceForForms(null);
+    setLocalSelectedServiceId(null);
   }, [activeSection, servicesResetNonce]);
 
   const safeServices = Array.isArray(services) ? services : [];
+  const effectiveSelectedServiceId =
+    onSelectServiceForForms !== undefined ? selectedServiceId || null : localSelectedServiceId;
+  const selectedServiceForForms = useMemo(
+    () =>
+      effectiveSelectedServiceId
+        ? safeServices.find((s) => s.ID_LAYANAN === effectiveSelectedServiceId) || null
+        : null,
+    [effectiveSelectedServiceId, safeServices]
+  );
+
+  const selectService = (svc: ServiceWithForm | null) => {
+    if (onSelectServiceForForms) {
+      onSelectServiceForForms(svc);
+    } else {
+      setLocalSelectedServiceId(svc ? svc.ID_LAYANAN : null);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const safeAnnouncements = Array.isArray(announcements) ? announcements : [];
   const groups = Array.from(new Set(safeServices.map((s) => s.KATEGORI_GRUP)));
   const filteredServices =
@@ -191,10 +211,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           service={selectedServiceForForms}
           footer={beranda?.footer}
           templateFiles={templateFiles}
-          onBack={() => {
-            setSelectedServiceForForms(null);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
+          onBack={() => selectService(null)}
         />
       );
     }
@@ -260,10 +277,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedServiceForForms(svc);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => selectService(svc)}
                 className="w-full py-3 px-4 bg-[#0B6E4F] text-white text-base font-semibold rounded-lg hover:bg-[#08553d] transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>Ajukan Layanan Ini</span>
