@@ -455,7 +455,11 @@ export default function App() {
         </div>
 
         {/* 7. FOOTER KONTAK KANTOR KELURAHAN & JAM LAYANAN */}
-        <footer className="no-print bg-white border-t border-slate-200 py-8 mt-12">
+        <footer
+          className={`no-print bg-white border-t border-slate-200 py-8 ${
+            route === 'cek-gakin' && !wizardState.open ? '' : 'mt-12'
+          }`}
+        >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-12 gap-6 text-sm text-slate-600">
             <div className="md:col-span-5 space-y-1.5">
               <p className="font-display font-bold text-base text-[#0F2942]">
