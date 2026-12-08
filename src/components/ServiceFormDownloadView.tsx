@@ -92,6 +92,11 @@ export const ServiceFormDownloadView: React.FC<ServiceFormDownloadViewProps> = (
     );
   };
 
+  const isAdministrasi = service.KATEGORI_GRUP === 'C. Administrasi';
+  const cleanPjName = String(service.NAMA_PETUGAS_PJ || '').replace(
+    /Desa Ampel/gi,
+    'Kelurahan Ampel'
+  );
   const kantorNama = footer?.namaKantor || 'Kantor Kelurahan Ampel';
   const kantorAlamat =
     footer?.alamat || 'Jl. Raya Kelurahan Ampel No. 01, Kecamatan Wuluhan, Kabupaten Jember';
@@ -118,7 +123,7 @@ export const ServiceFormDownloadView: React.FC<ServiceFormDownloadViewProps> = (
           </button>
 
           <p className="text-xs sm:text-sm text-slate-500">
-            {service.KATEGORI_GRUP} · PJ: {service.NAMA_PETUGAS_PJ}
+            {service.KATEGORI_GRUP} · PJ: {cleanPjName}
           </p>
         </div>
 
@@ -126,7 +131,9 @@ export const ServiceFormDownloadView: React.FC<ServiceFormDownloadViewProps> = (
         <section className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="max-w-3xl">
             <p className="text-xs sm:text-sm font-semibold text-[#0B6E4F] tracking-wide">
-              Berkas &amp; Formulir Pengajuan Layanan Tatap Muka
+              {isAdministrasi
+                ? 'Persyaratan yang Dibutuhkan untuk Kelurahan & Pengajuan Resmi'
+                : 'Berkas & Formulir Pengajuan Layanan Tatap Muka'}
             </p>
             <h1 className="mt-1.5 font-display text-2xl sm:text-4xl font-bold text-[#0F2942] text-balance">
               {service.NAMA_LAYANAN}
@@ -137,6 +144,16 @@ export const ServiceFormDownloadView: React.FC<ServiceFormDownloadViewProps> = (
               </p>
             )}
           </div>
+
+          {isAdministrasi && (
+            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-sm text-emerald-950 leading-relaxed">
+              <span className="font-bold text-[#0F2942]">Ketentuan Pengajuan Layanan C. Administrasi:</span>{' '}
+              Semua pengajuan pada layanan C. Administrasi hanya bisa dilakukan di{' '}
+              <span className="font-semibold">{kantorNama}</span>, melalui{' '}
+              <span className="font-semibold">Petugas Balai RW</span>, atau secara mandiri melalui aplikasi{' '}
+              <span className="font-semibold">KLAMPID</span>.
+            </div>
+          )}
 
           <div className="pt-5 border-t border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-5">
             <div>
@@ -163,13 +180,17 @@ export const ServiceFormDownloadView: React.FC<ServiceFormDownloadViewProps> = (
             </div>
             <div>
               <p className="font-mono text-xs font-bold text-[#0B6E4F] tabular-nums">
-                03. AJUKAN DI KANTOR
+                03. TEMPAT PENGAJUAN
               </p>
               <p className="mt-1 text-sm font-semibold text-[#0F2942]">
-                Serahkan ke loket {kantorNama}
+                {isAdministrasi
+                  ? `${kantorNama}, Balai RW, atau KLAMPID`
+                  : `Serahkan ke loket ${kantorNama}`}
               </p>
               <p className="mt-0.5 text-xs sm:text-sm text-slate-600">
-                Petugas kami akan memverifikasi dan memproses berkas permohonan Anda.
+                {isAdministrasi
+                  ? 'Ajukan berkas di Kantor Kelurahan Ampel, Petugas Balai RW, atau secara mandiri melalui aplikasi KLAMPID.'
+                  : 'Petugas kami akan memverifikasi dan memproses berkas permohonan Anda.'}
               </p>
             </div>
           </div>
@@ -430,9 +451,25 @@ export const ServiceFormDownloadView: React.FC<ServiceFormDownloadViewProps> = (
                   id="info-loket-heading"
                   className="font-display text-lg font-bold text-[#0F2942]"
                 >
-                  Pengajuan di {kantorNama}
+                  {isAdministrasi
+                    ? 'Jalur Pengajuan Layanan C.'
+                    : `Pengajuan di ${kantorNama}`}
                 </h2>
               </div>
+
+              {isAdministrasi && (
+                <ul className="space-y-2 text-sm text-slate-800 bg-white border border-emerald-200 rounded-xl p-3.5">
+                  <li>
+                    <span className="font-semibold text-[#0F2942]">1. {kantorNama}</span> — serahkan berkas ke loket pelayanan kelurahan.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-[#0F2942]">2. Petugas Balai RW</span> — dibantu oleh petugas balai RW setempat.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-[#0F2942]">3. Aplikasi KLAMPID</span> — pengajuan secara mandiri oleh warga.
+                  </li>
+                </ul>
+              )}
 
               <div className="space-y-3 text-sm text-slate-800">
                 <p className="flex items-start gap-2.5">
@@ -450,9 +487,20 @@ export const ServiceFormDownloadView: React.FC<ServiceFormDownloadViewProps> = (
               </div>
 
               <p className="pt-3 border-t border-emerald-200 text-xs sm:text-sm text-slate-700 leading-relaxed">
-                Serahkan formulir yang sudah diisi lengkap beserta map berkas persyaratan kepada{' '}
-                <span className="font-semibold text-[#0F2942]">{service.NAMA_PETUGAS_PJ}</span> di
-                loket pelayanan kelurahan.
+                {isAdministrasi ? (
+                  <>
+                    Siapkan formulir dan persyaratan di atas untuk diajukan di{' '}
+                    <span className="font-semibold text-[#0F2942]">{kantorNama}</span>,{' '}
+                    <span className="font-semibold text-[#0F2942]">Petugas Balai RW</span>, atau aplikasi{' '}
+                    <span className="font-semibold text-[#0F2942]">KLAMPID</span> (PJ: {cleanPjName}).
+                  </>
+                ) : (
+                  <>
+                    Serahkan formulir yang sudah diisi lengkap beserta map berkas persyaratan kepada{' '}
+                    <span className="font-semibold text-[#0F2942]">{cleanPjName}</span> di
+                    loket pelayanan kelurahan.
+                  </>
+                )}
               </p>
             </section>
           </aside>

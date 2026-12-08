@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Building2,
   Calendar,
   Camera,
   CheckCircle2,
@@ -65,10 +66,11 @@ interface CitizenHomeProps {
   onStartWizard: (mode: WizardEntryMode, preselectedService?: ServiceWithForm) => void;
   onGoTrack: () => void;
   onGoAllAnnouncements: () => void;
-  onGoAllServices?: () => void;
+  onGoAllServices?: (initialGroup?: ServiceGroup | 'ALL') => void;
   onGoStruktur?: () => void;
   activeSection?: 'home' | 'services' | 'announcements';
   servicesResetNonce?: number;
+  preferredServiceGroup?: ServiceGroup | 'ALL';
   selectedServiceId?: string | null;
   onSelectServiceForForms?: (svc: ServiceWithForm | null) => void;
 }
@@ -124,17 +126,19 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
   onGoStruktur,
   activeSection = 'home',
   servicesResetNonce = 0,
+  preferredServiceGroup = 'ALL',
   selectedServiceId,
   onSelectServiceForForms,
 }) => {
-  const [selectedGroup, setSelectedGroup] = useState<ServiceGroup | 'ALL'>('ALL');
+  const [selectedGroup, setSelectedGroup] = useState<ServiceGroup | 'ALL'>(preferredServiceGroup);
   const [localSelectedServiceId, setLocalSelectedServiceId] = useState<string | null>(null);
   const [programFilter, setProgramFilter] = useState<ProgramStatus | 'SEMUA'>('SEMUA');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
     setLocalSelectedServiceId(null);
-  }, [activeSection, servicesResetNonce]);
+    setSelectedGroup(preferredServiceGroup || 'ALL');
+  }, [activeSection, servicesResetNonce, preferredServiceGroup]);
 
   const safeServices = Array.isArray(services) ? services : [];
   const effectiveSelectedServiceId =
@@ -226,7 +230,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 mb-8">
+        <div className="flex flex-wrap items-center gap-2 mb-6">
           <button
             type="button"
             onClick={() => setSelectedGroup('ALL')}
@@ -254,36 +258,72 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredServices.map((svc) => (
-            <div
-              key={svc.ID_LAYANAN}
-              className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-4 hover:border-[#0B6E4F] transition-colors"
-            >
-              <div>
-                <p className="text-sm font-medium text-slate-500">
-                  {svc.KATEGORI_GRUP} · PJ: {svc.NAMA_PETUGAS_PJ}
-                </p>
-                <h2 className="mt-1.5 font-display text-xl font-bold text-slate-900">
-                  {svc.NAMA_LAYANAN}
-                </h2>
-                <p className="mt-2 text-base text-slate-700 leading-relaxed">
-                  {svc.DESKRIPSI}
-                </p>
-                <p className="mt-3 text-sm text-slate-600">
-                  Persyaratan: <span className="font-medium text-slate-800">{svc.PERSYARATAN_DOKUMEN || 'Opsional'}</span>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => selectService(svc)}
-                className="w-full py-3 px-4 bg-[#0B6E4F] text-white text-base font-semibold rounded-lg hover:bg-[#08553d] transition-colors flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>Ajukan Layanan Ini</span>
-                <ArrowRight className="w-5 h-5" aria-hidden="true" />
-              </button>
+        {selectedGroup === 'C. Administrasi' && (
+          <div className="mb-6 bg-emerald-50/80 border border-emerald-200 rounded-xl p-4 sm:p-5 flex items-start gap-3.5">
+            <Building2 className="w-5 h-5 text-[#0B6E4F] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="font-display text-base font-bold text-[#0F2942]">
+                Ketentuan Pengajuan Layanan C. Administrasi
+              </p>
+              <p className="text-sm text-slate-700 leading-relaxed">
+                Semua pengajuan yang ada di layanan <span className="font-semibold text-[#0F2942]">C. Administrasi</span> hanya dapat dilakukan pada{' '}
+                <span className="font-semibold text-[#0F2942]">Kantor Kelurahan Ampel</span>, melalui{' '}
+                <span className="font-semibold text-[#0F2942]">Petugas Balai RW</span>, atau secara mandiri melalui aplikasi{' '}
+                <span className="font-semibold text-[#0F2942]">KLAMPID</span>. Silakan pilih layanan di bawah untuk melihat{' '}
+                <span className="font-semibold text-[#0B6E4F]">persyaratan yang dibutuhkan untuk kelurahan</span>.
+              </p>
             </div>
-          ))}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredServices.map((svc) => {
+            const isLayananC = svc.KATEGORI_GRUP === 'C. Administrasi';
+            const cleanPjName = String(svc.NAMA_PETUGAS_PJ || '').replace(
+              /Desa Ampel/gi,
+              'Kelurahan Ampel'
+            );
+            return (
+              <div
+                key={svc.ID_LAYANAN}
+                className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-4 hover:border-[#0B6E4F] transition-colors"
+              >
+                <div>
+                  <p className="text-sm font-medium text-slate-500">
+                    {svc.KATEGORI_GRUP} · PJ: {cleanPjName}
+                  </p>
+                  <h2 className="mt-1.5 font-display text-xl font-bold text-slate-900">
+                    {svc.NAMA_LAYANAN}
+                  </h2>
+                  <p className="mt-2 text-base text-slate-700 leading-relaxed">
+                    {svc.DESKRIPSI}
+                  </p>
+                  <p className="mt-3 text-sm text-slate-600">
+                    Persyaratan: <span className="font-medium text-slate-800">{svc.PERSYARATAN_DOKUMEN || 'Opsional'}</span>
+                  </p>
+                  {isLayananC && (
+                    <p className="mt-3 p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 leading-relaxed">
+                      Pengajuan hanya dilakukan di <span className="font-semibold text-[#0F2942]">Kantor Kelurahan Ampel</span>,{' '}
+                      <span className="font-semibold text-[#0F2942]">Petugas Balai RW</span>, atau aplikasi{' '}
+                      <span className="font-semibold text-[#0F2942]">KLAMPID</span> secara mandiri.
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => selectService(svc)}
+                  className="w-full py-3 px-4 bg-[#0B6E4F] text-white text-sm sm:text-base font-semibold rounded-lg hover:bg-[#08553d] transition-colors flex items-center justify-center gap-2 text-center cursor-pointer"
+                >
+                  <span>
+                    {isLayananC
+                      ? 'Persyaratan yang Dibutuhkan untuk Kelurahan'
+                      : 'Ajukan Layanan Ini'}
+                  </span>
+                  <ArrowRight className="w-5 h-5 shrink-0" aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
         </div>
 
         {/* Public Contoh File Download Center for Akun Warga & Akun Orang Awam */}
@@ -537,7 +577,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           {onGoAllServices && (
             <button
               type="button"
-              onClick={onGoAllServices}
+              onClick={() => onGoAllServices('ALL')}
               className="text-sm sm:text-base font-semibold text-[#0B6E4F] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               Lihat semua layanan ({safeServices.length})
@@ -580,7 +620,9 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
 
           <button
             type="button"
-            onClick={() => onStartWizard('administrasi')}
+            onClick={() =>
+              onGoAllServices ? onGoAllServices('C. Administrasi') : onStartWizard('administrasi')
+            }
             className="text-left p-5 bg-white border border-slate-200 hover:border-[#0B6E4F] hover:bg-emerald-50/40 rounded-2xl transition-colors flex flex-col justify-between gap-4 cursor-pointer"
           >
             <div className="w-12 h-12 rounded-xl bg-emerald-50 text-[#0B6E4F] border border-emerald-200 flex items-center justify-center">
@@ -589,7 +631,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
             <div>
               <h3 className="font-display text-lg font-bold text-[#0F2942]">Surat</h3>
               <p className="mt-1 text-sm text-slate-600 leading-relaxed">
-                Urus surat domisili, keterangan usaha, surat tidak mampu, atau pengantar kelurahan.
+                Cek persyaratan pengurusan surat di Kantor Kelurahan Ampel, Petugas Balai RW, atau aplikasi KLAMPID.
               </p>
             </div>
           </button>

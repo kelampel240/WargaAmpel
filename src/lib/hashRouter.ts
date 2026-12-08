@@ -4,6 +4,7 @@ export type RouterPublicRoute =
   | 'track'
   | 'announcements'
   | 'struktur'
+  | 'cek-gakin'
   | 'citizen-dashboard'
   | 'admin';
 
@@ -90,6 +91,8 @@ export function buildHashFromState(state: AppHashState): string {
       return '#/pengumuman';
     case 'struktur':
       return '#/struktur';
+    case 'cek-gakin':
+      return '#/cek-keluarga-miskin';
     case 'citizen-dashboard':
       return '#/akun-saya';
     case 'admin':
@@ -138,6 +141,9 @@ export function parseHashToState(rawHash: string): AppHashState {
   }
   if (head === 'struktur') {
     return { kind: 'route', route: 'struktur' };
+  }
+  if (head === 'cek-keluarga-miskin' || head === 'cek-gakin') {
+    return { kind: 'route', route: 'cek-gakin' };
   }
   if (head === 'akun-saya' || head === 'citizen-dashboard') {
     return { kind: 'route', route: 'citizen-dashboard' };

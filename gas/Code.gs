@@ -68,6 +68,9 @@ function doGet(e) {
   if (action === 'getPublicTemplateFiles') {
     return jsonResponse(getPublicTemplateFiles());
   }
+  if (action === 'getSikeluargamiskinHtml') {
+    return jsonResponse(getSikeluargamiskinHtml());
+  }
   if (action === 'getDriveEvidence') {
     return jsonResponse(getDriveEvidence(params.idBukti, params.ticketId, params.token));
   }
@@ -247,6 +250,10 @@ function doPost(e) {
         return jsonResponse(saveTemplateFile(payload, token));
       case 'deleteTemplateFile':
         return jsonResponse(deleteTemplateFile(payload.idFile, token));
+      case 'getSikeluargamiskinHtml':
+        return jsonResponse(getSikeluargamiskinHtml());
+      case 'cekGakin':
+        return jsonResponse(cekGakin(payload));
       default:
         return jsonResponse({ error: 'Aksi tidak dikenali: ' + action }, 400);
     }
@@ -3339,6 +3346,342 @@ function deleteTemplateFile(idFile, token) {
     }
   }
   throw new Error('Contoh file tidak ditemukan.');
+}
+
+function transformSikeluargamiskinHtmlGas_(rawHtml) {
+  var html = String(rawHtml || '');
+  if (!html) return '';
+  if (/<head[^>]*>/i.test(html) && !/<base\s/i.test(html)) {
+    html = html.replace(
+      /<head([^>]*)>/i,
+      '<head$1>\n  <base href="https://sikeluargamiskin.surabaya.go.id/">'
+    );
+  }
+  html = html.replace(
+    /var\s+html5QrcodeScanner\s*=\s*new\s+Html5QrcodeScanner\([\s\S]*?html5QrcodeScanner\.render\(onScanSuccess\);/i,
+    'try { var html5QrcodeScanner = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: 250 }); html5QrcodeScanner.render(onScanSuccess); } catch (e) {}'
+  );
+  var bridgeScript = [
+    '<script>',
+    '(function(){',
+    '  function activateGakinTab(){',
+    '    try{',
+    '      if(window.jQuery && window.jQuery("#tabs-icons-text-2-tab").length){ window.jQuery("#tabs-icons-text-2-tab").tab("show"); }',
+    '      else { var t1=document.getElementById("tabs-icons-text-1-tab"),t2=document.getElementById("tabs-icons-text-2-tab"),p1=document.getElementById("tabs-icons-text-1"),p2=document.getElementById("tabs-icons-text-2"); if(t1)t1.classList.remove("active"); if(t2)t2.classList.add("active"); if(p1)p1.classList.remove("active","show"); if(p2)p2.classList.add("active","show"); }',
+    '    }catch(e){}',
+    '  }',
+    '  if(document.readyState==="loading"){ document.addEventListener("DOMContentLoaded", activateGakinTab); } else { activateGakinTab(); }',
+    '  function renderSafeMessage(container, rawMsg){',
+    '    while(container.firstChild){ container.removeChild(container.firstChild); }',
+    '    var text=String(rawMsg||"").replace(/\\\\\\//g,"/");',
+    '    var regex=/<b>([\\s\\S]*?)<\\/b>|<[^>]+>/gi, lastIdx=0, m;',
+    '    while((m=regex.exec(text))!==null){',
+    '      if(m.index>lastIdx){ container.appendChild(document.createTextNode(text.slice(lastIdx,m.index))); }',
+    '      if(typeof m[1]==="string"){ var b=document.createElement("b"); b.textContent=m[1].replace(/<[^>]+>/g,""); container.appendChild(b); }',
+    '      lastIdx=regex.lastIndex;',
+    '    }',
+    '    if(lastIdx<text.length){ container.appendChild(document.createTextNode(text.slice(lastIdx))); }',
+    '  }',
+    '  window.cekGAKIN=function(){',
+    '    var nikInput=document.getElementById("nik");',
+    '    var nik=nikInput?String(nikInput.value||"").trim():"";',
+    '    var viewEl=document.getElementById("viewdata1");',
+    '    var preloadEls=document.getElementsByClassName("preload1");',
+    '    if(viewEl)viewEl.style.display="none";',
+    '    if(!nik){',
+    '      if(window.Toast && typeof window.Toast.fire==="function"){ window.Toast.fire({icon:"error",title:"Isi NIK-nya dulu.."}); }',
+    '      else if(viewEl){ viewEl.className="alert alert-danger"; viewEl.textContent="Silakan isi NIK terlebih dahulu."; viewEl.style.display="block"; }',
+    '      return;',
+    '    }',
+    '    for(var i=0;i<preloadEls.length;i++){ preloadEls[i].style.display="block"; }',
+    '    window.parent.postMessage({type:"SIKELUARGAMISKIN_CEK_NIK",nik:nik},"*");',
+    '  };',
+    '  var nikField=document.getElementById("nik");',
+    '  if(nikField){ nikField.addEventListener("keydown",function(ev){ if(ev.key==="Enter"){ ev.preventDefault(); window.cekGAKIN(); } }); }',
+    '  window.addEventListener("message",function(ev){',
+    '    var payload=ev&&ev.data?ev.data:null;',
+    '    if(!payload||payload.type!=="SIKELUARGAMISKIN_CEK_RESULT")return;',
+    '    var preloadEls=document.getElementsByClassName("preload1");',
+    '    for(var i=0;i<preloadEls.length;i++){ preloadEls[i].style.display="none"; }',
+    '    var viewEl=document.getElementById("viewdata1");',
+    '    if(!viewEl)return;',
+    '    viewEl.className=payload.status?"alert alert-success":"alert alert-danger";',
+    '    renderSafeMessage(viewEl, payload.message||payload.error||"Tidak ada respons dari server.");',
+    '    viewEl.style.display="block";',
+    '  });',
+    '})();',
+    '</script>'
+  ].join('\n');
+  if (/<\/body>/i.test(html)) {
+    return html.replace(/<\/body>/i, bridgeScript + '\n</body>');
+  }
+  return html + bridgeScript;
+}
+
+var SKM_BASE_ = 'https://sikeluargamiskin.surabaya.go.id/';
+var SKM_HOST_ = 'sikeluargamiskin.surabaya.go.id';
+var SKM_MAX_ASSET_BYTES_ = 2500000;
+var SKM_CACHE_KEY_ = 'SKM_HTML_V2';
+
+/** Resolusi URL sederhana (GAS tidak punya kelas URL). */
+function skmResolveUrl_(ref, baseUrl) {
+  var val = String(ref || '').trim().replace(/^['"]|['"]$/g, '');
+  if (!val || /^(data:|blob:|javascript:|#|about:)/i.test(val)) return val;
+  if (/^\/\//.test(val)) val = 'https:' + val;
+  if (/^https?:\/\//i.test(val)) {
+    return val.replace(/^http:\/\/sikeluargamiskin\.surabaya\.go\.id/i, 'https://' + SKM_HOST_);
+  }
+  var base = String(baseUrl || SKM_BASE_);
+  var originMatch = base.match(/^(https?:\/\/[^\/]+)/i);
+  var origin = originMatch ? originMatch[1] : 'https://' + SKM_HOST_;
+  var path;
+  if (val.charAt(0) === '/') {
+    path = val;
+  } else {
+    var basePath = base.replace(/^https?:\/\/[^\/]+/i, '').split('?')[0].split('#')[0];
+    basePath = basePath.substring(0, basePath.lastIndexOf('/') + 1) || '/';
+    path = basePath + val;
+  }
+  var qIdx = path.search(/[?#]/);
+  var tail = qIdx >= 0 ? path.substring(qIdx) : '';
+  var parts = (qIdx >= 0 ? path.substring(0, qIdx) : path).split('/');
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    if (parts[i] === '..') { if (out.length > 1) out.pop(); }
+    else if (parts[i] !== '.') out.push(parts[i]);
+  }
+  return origin + out.join('/') + tail;
+}
+
+function skmIsHost_(url) {
+  return /^https:\/\/sikeluargamiskin\.surabaya\.go\.id\//i.test(String(url || ''));
+}
+
+function skmGuessMime_(url) {
+  var ext = (String(url).split('?')[0].split('#')[0].split('.').pop() || '').toLowerCase();
+  var map = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml',
+    webp: 'image/webp', ico: 'image/x-icon', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf',
+    otf: 'font/otf', eot: 'application/vnd.ms-fontobject' };
+  return map[ext] || 'application/octet-stream';
+}
+
+/** Ambil banyak aset sekaligus (paralel). store[url] = {text, dataUri}. */
+function skmFetchAll_(urls, store) {
+  var todo = [];
+  for (var i = 0; i < urls.length; i++) {
+    if (urls[i] && !store.hasOwnProperty(urls[i]) && todo.indexOf(urls[i]) < 0) todo.push(urls[i]);
+  }
+  if (!todo.length) return;
+  var reqs = todo.map(function (u) {
+    return { url: u, muteHttpExceptions: true, followRedirects: true,
+      headers: { 'Referer': SKM_BASE_, 'User-Agent': 'Mozilla/5.0 (WARGA-AMPEL-Proxy)' } };
+  });
+  var resps = [];
+  try { resps = UrlFetchApp.fetchAll(reqs); } catch (e) { resps = []; }
+  for (var j = 0; j < todo.length; j++) {
+    var r = resps[j];
+    store[todo[j]] = null;
+    if (!r || r.getResponseCode() < 200 || r.getResponseCode() >= 300) continue;
+    var blob = r.getBlob();
+    var bytes = blob.getBytes();
+    if (bytes.length > SKM_MAX_ASSET_BYTES_) continue;
+    var hdrs = r.getHeaders();
+    var type = String(hdrs['Content-Type'] || hdrs['content-type'] || skmGuessMime_(todo[j])).split(';')[0].trim();
+    store[todo[j]] = {
+      text: r.getContentText('UTF-8'),
+      dataUri: 'data:' + type + ';base64,' + Utilities.base64Encode(bytes)
+    };
+  }
+}
+
+/**
+ * Sisipkan CSS/JS/gambar/font dari sikeluargamiskin.surabaya.go.id ke dalam
+ * HTML, karena server asal menolak memuat aset untuk iframe srcDoc
+ * (origin null / Referer domain lain) sehingga tampilan jadi polos.
+ */
+function skmInlineAssets_(rawHtml) {
+  var html = String(rawHtml || '');
+  if (!html) return '';
+  html = html.replace(/http:\/\/sikeluargamiskin\.surabaya\.go\.id/gi, 'https://' + SKM_HOST_);
+  if (/<head[^>]*>/i.test(html) && !/name=["']referrer["']/i.test(html)) {
+    html = html.replace(/<head([^>]*)>/i, '<head$1>\n  <meta name="referrer" content="no-referrer">');
+  }
+
+  var linkRe = /<link\b[^>]*>/gi;
+  var scriptRe = /<script\b([^>]*)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi;
+  var imgRe = /(<img\b[^>]*\bsrc\s*=\s*)(["'])([^"']+)\2/gi;
+  var urlRe = /url\(\s*(&quot;|['"]?)([^'")&]+)\1\s*\)/gi;
+  var m, round1 = [], cssUrls = [];
+
+  while ((m = linkRe.exec(html)) !== null) {
+    if (!/rel\s*=\s*["']?stylesheet/i.test(m[0])) continue;
+    var h = m[0].match(/href\s*=\s*["']([^"']+)["']/i);
+    if (h) { var cu = skmResolveUrl_(h[1]); if (skmIsHost_(cu)) { round1.push(cu); cssUrls.push(cu); } }
+  }
+  while ((m = scriptRe.exec(html)) !== null) {
+    var su = skmResolveUrl_(m[2]); if (skmIsHost_(su)) round1.push(su);
+  }
+  while ((m = imgRe.exec(html)) !== null) {
+    var iu = skmResolveUrl_(m[3]); if (skmIsHost_(iu)) round1.push(iu);
+  }
+  while ((m = urlRe.exec(html)) !== null) {
+    var uu = skmResolveUrl_(m[2]); if (skmIsHost_(uu)) round1.push(uu);
+  }
+
+  var store = {};
+  skmFetchAll_(round1, store);
+
+  // Putaran 2: font & gambar yang dirujuk dari dalam CSS
+  var round2 = [];
+  var cssUrlRe = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
+  for (var c = 0; c < cssUrls.length; c++) {
+    var cssAsset = store[cssUrls[c]];
+    if (!cssAsset) continue;
+    var mm;
+    cssUrlRe.lastIndex = 0;
+    while ((mm = cssUrlRe.exec(cssAsset.text)) !== null) {
+      var ru = skmResolveUrl_(mm[2], cssUrls[c]);
+      if (skmIsHost_(ru)) round2.push(ru);
+    }
+  }
+  skmFetchAll_(round2, store);
+
+  html = html.replace(linkRe, function (tag) {
+    if (!/rel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
+    var hm = tag.match(/href\s*=\s*["']([^"']+)["']/i);
+    if (!hm) return tag;
+    var abs = skmResolveUrl_(hm[1]);
+    if (!skmIsHost_(abs)) return tag.replace(/\s(integrity|crossorigin)(=["'][^"']*["'])?/gi, '');
+    var asset = store[abs];
+    if (!asset) return tag;
+    var css = asset.text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, function (_m, _q, ref) {
+      var a = skmResolveUrl_(ref, abs);
+      if (/^data:/i.test(a)) return 'url("' + a + '")';
+      if (skmIsHost_(a) && store[a]) return 'url("' + store[a].dataUri + '")';
+      return 'url("' + a + '")';
+    });
+    return '<style data-src="' + abs + '">\n' + css.replace(/<\/style/gi, '<\\/style') + '\n</style>';
+  });
+
+  html = html.replace(scriptRe, function (tag, pre, src, post) {
+    var abs = skmResolveUrl_(src);
+    if (!skmIsHost_(abs)) return tag.replace(/\s(integrity|crossorigin)(=["'][^"']*["'])?/gi, '');
+    var asset = store[abs];
+    if (!asset) return tag;
+    var attrs = (pre + ' ' + post).replace(/\s(defer|async|integrity|crossorigin)(=["'][^"']*["'])?/gi, '').trim();
+    return '<script' + (attrs ? ' ' + attrs : '') + ' data-src="' + abs + '">\n' +
+      asset.text.replace(/<\/script/gi, '<\\/script') + '\n</script>';
+  });
+
+  html = html.replace(imgRe, function (_m, pre, q, src) {
+    var abs = skmResolveUrl_(src);
+    if (skmIsHost_(abs) && store[abs]) return pre + q + store[abs].dataUri + q;
+    return pre + q + abs + q;
+  });
+
+  html = html.replace(urlRe, function (whole, _q, ref) {
+    if (/^data:/i.test(ref)) return whole;
+    var abs = skmResolveUrl_(ref);
+    if (skmIsHost_(abs) && store[abs]) return "url('" + store[abs].dataUri + "')";
+    return "url('" + abs + "')";
+  });
+
+  return html;
+}
+
+/** Cache HTML hasil olahan (dipecah per 90KB karena batas CacheService 100KB). */
+function skmCacheGet_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    var meta = cache.get(SKM_CACHE_KEY_ + '_n');
+    if (!meta) return '';
+    var n = parseInt(meta, 10), keys = [];
+    for (var i = 0; i < n; i++) keys.push(SKM_CACHE_KEY_ + '_' + i);
+    var got = cache.getAll(keys), out = '';
+    for (var k = 0; k < n; k++) {
+      if (got[keys[k]] == null) return '';
+      out += got[keys[k]];
+    }
+    return out;
+  } catch (e) { return ''; }
+}
+
+function skmCachePut_(html) {
+  try {
+    var size = 90000, obj = {}, n = Math.ceil(html.length / size);
+    if (n > 200) return;
+    for (var i = 0; i < n; i++) obj[SKM_CACHE_KEY_ + '_' + i] = html.substring(i * size, (i + 1) * size);
+    obj[SKM_CACHE_KEY_ + '_n'] = String(n);
+    CacheService.getScriptCache().putAll(obj, 21600); // 6 jam
+  } catch (e) {}
+}
+
+function getSikeluargamiskinHtml() {
+  var cached = skmCacheGet_();
+  if (cached) return { html: cached };
+  var resp = UrlFetchApp.fetch(SKM_BASE_, {
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  var code = resp.getResponseCode();
+  if (code < 200 || code >= 300) {
+    throw new Error('Gagal mengambil halaman sikeluargamiskin.surabaya.go.id (HTTP ' + code + ').');
+  }
+  var inlined;
+  try {
+    inlined = skmInlineAssets_(resp.getContentText());
+  } catch (e) {
+    inlined = resp.getContentText();
+  }
+  var finalHtml = transformSikeluargamiskinHtmlGas_(inlined);
+  skmCachePut_(finalHtml);
+  return { html: finalHtml };
+}
+
+function cekGakin(payload) {
+  var nik = String((payload && payload.nik) || '').trim();
+  if (!/^\d{8,20}$/.test(nik)) {
+    throw new Error('Masukkan NIK yang valid (8 sampai 20 digit angka).');
+  }
+  var initResp = UrlFetchApp.fetch('https://sikeluargamiskin.surabaya.go.id/', {
+    muteHttpExceptions: true,
+    followRedirects: true
+  });
+  if (initResp.getResponseCode() < 200 || initResp.getResponseCode() >= 300) {
+    throw new Error('Gagal menghubungi server sikeluargamiskin.surabaya.go.id.');
+  }
+  var initHtml = initResp.getContentText();
+  var tokenMatch = initHtml.match(/_token\s*:\s*['"]([^'"]+)['"]/);
+  var csrfToken = tokenMatch ? tokenMatch[1] : '';
+  var allHeaders = initResp.getAllHeaders();
+  var rawCookies = allHeaders['Set-Cookie'] || allHeaders['set-cookie'] || [];
+  if (!Array.isArray(rawCookies)) rawCookies = [String(rawCookies)];
+  var cookiePairs = [];
+  for (var i = 0; i < rawCookies.length; i++) {
+    var part = String(rawCookies[i] || '').split(';')[0].trim();
+    if (part) cookiePairs.push(part);
+  }
+  var postHeaders = {
+    'X-Requested-With': 'XMLHttpRequest',
+    'Referer': 'https://sikeluargamiskin.surabaya.go.id/'
+  };
+  if (cookiePairs.length > 0) {
+    postHeaders['Cookie'] = cookiePairs.join('; ');
+  }
+  var checkResp = UrlFetchApp.fetch('https://sikeluargamiskin.surabaya.go.id/get-gakin', {
+    method: 'post',
+    headers: postHeaders,
+    payload: {
+      nik: nik,
+      _token: csrfToken
+    },
+    muteHttpExceptions: true
+  });
+  var parsed = JSON.parse(checkResp.getContentText() || '{}');
+  return {
+    status: parsed.status || 0,
+    message: String(parsed.message || '')
+  };
 }
 
 

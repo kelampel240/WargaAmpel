@@ -28,6 +28,13 @@ test('mapRestToGasCall maps public, auth, reporting, and admin routes accurately
   const roleAccs = mapRestToGasCall('/api/public/role-accounts', 'GET');
   assert.equal(roleAccs.action, 'getPublicRoleAccounts');
 
+  const gakinHtml = mapRestToGasCall('/api/public/sikeluargamiskin/html', 'GET');
+  assert.equal(gakinHtml.action, 'getSikeluargamiskinHtml');
+
+  const gakinCek = mapRestToGasCall('/api/public/sikeluargamiskin/cek', 'POST', { nik: '3578000000000000' });
+  assert.equal(gakinCek.action, 'cekGakin');
+  assert.equal(gakinCek.payload.nik, '3578000000000000');
+
   const login = mapRestToGasCall('/api/auth/login', 'POST', { username: 'admin', password: 'secret' });
   assert.equal(login.action, 'authenticateUser');
   assert.equal(login.payload.username, 'admin');

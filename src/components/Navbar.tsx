@@ -7,6 +7,7 @@ export type PublicRoute =
   | 'track'
   | 'announcements'
   | 'struktur'
+  | 'cek-gakin'
   | 'citizen-dashboard'
   | 'admin';
 
@@ -29,7 +30,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 lg:gap-6">
         {/* Zone 1: Single wordmark */}
         <button
           type="button"
@@ -39,8 +40,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           WARGA AMPEL
         </button>
 
-        {/* Zone 2: 4 concise single-line nav links */}
-        <nav aria-label="Navigasi Utama" className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-700">
+        {/* Zone 2: Single-line nav links */}
+        <nav aria-label="Navigasi Utama" className="hidden md:flex items-center gap-4 lg:gap-5 text-xs lg:text-sm font-medium text-slate-700">
           <button
             type="button"
             onClick={() => onNavigate('home')}
@@ -95,6 +96,17 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             Struktur Organisasi
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('cek-gakin')}
+            className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              activeRoute === 'cek-gakin'
+                ? 'border-[#0B6E4F] text-[#0F2942] font-semibold'
+                : 'border-transparent hover:text-[#0F2942]'
+            }`}
+          >
+            Cek Keluarga Miskin
           </button>
         </nav>
 
@@ -178,6 +190,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           }`}
         >
           Struktur
+        </button>
+        <button
+          type="button"
+          onClick={() => onNavigate('cek-gakin')}
+          className={`px-2 py-1.5 rounded whitespace-nowrap shrink-0 ${
+            activeRoute === 'cek-gakin' ? 'text-[#0B6E4F] font-semibold bg-emerald-50' : ''
+          }`}
+        >
+          Cek Keluarga Miskin
         </button>
       </nav>
     </header>

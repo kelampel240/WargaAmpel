@@ -4,6 +4,7 @@ import {
   DEFAULT_KELURAHAN_SECTIONS,
   PublicBerandaResponse,
   PublicUserSession,
+  ServiceGroup,
   ServiceWithForm,
   SheetContohFile,
   SheetPengumuman,
@@ -18,6 +19,7 @@ import { AuthModal } from './components/AuthModal';
 import { CitizenDashboard } from './components/CitizenDashboard';
 import { AdminDashboard, SidebarModule } from './components/AdminDashboard';
 import { OrgPublicPortal } from './components/OrgPublicPortal';
+import { CekKeluargaMiskinView } from './components/CekKeluargaMiskinView';
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -108,6 +110,7 @@ export default function App() {
       : 'dashboard'
   );
   const [servicesResetNonce, setServicesResetNonce] = useState(0);
+  const [serviceCatalogGroup, setServiceCatalogGroup] = useState<ServiceGroup | 'ALL'>('ALL');
 
   const [user, setUser] = useState<PublicUserSession | null>(() => initialUser);
   const userRef = useRef<PublicUserSession | null>(initialUser);
@@ -280,6 +283,7 @@ export default function App() {
       return;
     }
     if (nextRoute === 'services') {
+      setServiceCatalogGroup('ALL');
       setServicesResetNonce((n) => n + 1);
       commitHashNavigation({ kind: 'route', route: 'services', serviceId: undefined });
       return;
@@ -369,11 +373,18 @@ export default function App() {
               onTrackTicket={(ticketId) => {
                 commitHashNavigation({ kind: 'route', route: 'track', ticketId });
               }}
+              onGoAdministrasiServices={() => {
+                setServiceCatalogGroup('C. Administrasi');
+                setServicesResetNonce((n) => n + 1);
+                commitHashNavigation({ kind: 'route', route: 'services', serviceId: undefined });
+              }}
             />
           ) : route === 'track' ? (
             <TrackReportView key={trackPrefill} initialTicketId={trackPrefill} />
           ) : route === 'struktur' ? (
             <OrgPublicPortal />
+          ) : route === 'cek-gakin' ? (
+            <CekKeluargaMiskinView />
           ) : route === 'citizen-dashboard' && user ? (
             <CitizenDashboard
               user={user}
@@ -431,9 +442,14 @@ export default function App() {
               onStartWizard={handleStartWizard}
               onGoTrack={() => handleNavigate('track')}
               onGoAllAnnouncements={() => handleNavigate('announcements')}
-              onGoAllServices={() => handleNavigate('services')}
+              onGoAllServices={(initialGroup) => {
+                setServiceCatalogGroup(initialGroup || 'ALL');
+                setServicesResetNonce((n) => n + 1);
+                commitHashNavigation({ kind: 'route', route: 'services', serviceId: undefined });
+              }}
               onGoStruktur={() => handleNavigate('struktur')}
               servicesResetNonce={servicesResetNonce}
+              preferredServiceGroup={serviceCatalogGroup}
             />
           )}
         </div>

@@ -23,6 +23,12 @@ import {
   validateOrgInput,
 } from './src/shared/orgLogic';
 import {
+  SIKELUARGAMISKIN_URL,
+  transformSikeluargamiskinHtml,
+  inlineSikeluargamiskinAssets,
+  createNodeAssetFetcher,
+} from './src/shared/sikeluargamiskin';
+import {
   BerandaFooterInfo,
   EvidenceType,
   EvidenceVisibility,
@@ -421,6 +427,82 @@ async function startServer() {
       b.TANGGAL_TERBIT.localeCompare(a.TANGGAL_TERBIT)
     );
     return res.json({ announcements: list });
+  });
+
+  app.get('/api/public/sikeluargamiskin/html', async (_req, res) => {
+    try {
+      const upstream = await fetch(SIKELUARGAMISKIN_URL, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (WARGA-AMPEL-Proxy)' },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!upstream.ok) {
+        return res.status(502).json({
+          error: `Situs sikeluargamiskin.surabaya.go.id merespons status ${upstream.status}.`,
+        });
+      }
+      const rawHtml = await upstream.text();
+      const inlined = await inlineSikeluargamiskinAssets(rawHtml, createNodeAssetFetcher());
+      return res.json({ html: transformSikeluargamiskinHtml(inlined) });
+    } catch (err) {
+      return res.status(502).json({
+        error: (err as Error).message || 'Gagal mengambil tampilan sikeluargamiskin.surabaya.go.id.',
+      });
+    }
+  });
+
+  app.post('/api/public/sikeluargamiskin/cek', async (req, res) => {
+    const nik = String(req.body?.nik || '').trim();
+    if (!/^\d{8,20}$/.test(nik)) {
+      return res.status(400).json({ error: 'Masukkan NIK yang valid (8 sampai 20 digit angka).' });
+    }
+    try {
+      const initRes = await fetch(SIKELUARGAMISKIN_URL, {
+        headers: { 'User-Agent': 'Mozilla/5.0 (WARGA-AMPEL-Proxy)' },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!initRes.ok) {
+        return res.status(502).json({ error: 'Gagal menghubungi server sikeluargamiskin.surabaya.go.id.' });
+      }
+      const initHtml = await initRes.text();
+      const tokenMatch = initHtml.match(/_token\s*:\s*['"]([^'"]+)['"]/);
+      const csrfToken = tokenMatch ? tokenMatch[1] : '';
+      const rawSetCookies =
+        typeof initRes.headers.getSetCookie === 'function'
+          ? initRes.headers.getSetCookie()
+          : (initRes.headers.get('set-cookie') ? [initRes.headers.get('set-cookie') as string] : []);
+      const cookieHeader = rawSetCookies
+        .map((c) => c.split(';')[0].trim())
+        .filter(Boolean)
+        .join('; ');
+
+      const checkRes = await fetch('https://sikeluargamiskin.surabaya.go.id/get-gakin', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+          'X-Requested-With': 'XMLHttpRequest',
+          'User-Agent': 'Mozilla/5.0 (WARGA-AMPEL-Proxy)',
+          Referer: SIKELUARGAMISKIN_URL,
+          ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+        },
+        body: new URLSearchParams({ nik, _token: csrfToken }).toString(),
+        signal: AbortSignal.timeout(12000),
+      });
+      const text = await checkRes.text();
+      let parsed: { status?: number | boolean; message?: string } = {};
+      try {
+        parsed = JSON.parse(text) as { status?: number | boolean; message?: string };
+      } catch {
+        return res.status(502).json({ error: 'Respons tidak valid dari sikeluargamiskin.surabaya.go.id.' });
+      }
+      return res.json({
+        status: parsed.status ?? 0,
+        message: String(parsed.message || ''),
+      });
+    } catch (err) {
+      return res.status(502).json({
+        error: (err as Error).message || 'Gagal melakukan pengecekan NIK ke sikeluargamiskin.surabaya.go.id.',
+      });
+    }
   });
 
   app.post('/api/reports', optionalAuth, async (req: AuthedRequest, res) => {

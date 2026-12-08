@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Building2,
   CheckCircle2,
   FileUp,
   MapPin,
@@ -21,6 +22,7 @@ interface ReportWizardProps {
   user: PublicUserSession | null;
   onCancel: () => void;
   onTrackTicket: (ticketId: string) => void;
+  onGoAdministrasiServices?: () => void;
 }
 
 export const ReportWizard: React.FC<ReportWizardProps> = ({
@@ -31,7 +33,10 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
   user,
   onCancel,
   onTrackTicket,
+  onGoAdministrasiServices,
 }) => {
+  const isAdministrasiRestricted =
+    mode === 'administrasi' || preselectedService?.KATEGORI_GRUP === 'C. Administrasi';
   const isGeneral = mode === 'tidak-tahu';
   const useSectionOnly = mode === 'pengaduan' && !preselectedService;
   const sectionChoices = useMemo(
@@ -326,6 +331,86 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
     );
   }
 
+  if (isAdministrasiRestricted) {
+    return (
+      <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="inline-flex items-center gap-2 text-base font-semibold text-slate-700 hover:text-[#0F2942] mb-5 cursor-pointer"
+        >
+          <ArrowLeft className="w-5 h-5" aria-hidden="true" />
+          <span>Kembali ke Halaman Utama</span>
+        </button>
+
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 text-[#0B6E4F] flex items-center justify-center shrink-0">
+              <Building2 className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-xs sm:text-sm font-semibold text-[#0B6E4F]">
+                Layanan C. Administrasi · Kelurahan Ampel
+              </p>
+              <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#0F2942]">
+                Ketentuan Pengajuan Layanan Administrasi
+              </h1>
+            </div>
+          </div>
+
+          <p className="text-base text-slate-700 leading-relaxed">
+            Semua pengajuan yang ada di layanan <span className="font-semibold text-[#0F2942]">C. Administrasi</span>{' '}
+            hanya bisa dilakukan melalui salah satu jalur resmi berikut:
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1">
+              <p className="font-mono text-xs font-bold text-[#0B6E4F]">01. TATAP MUKA</p>
+              <p className="font-display font-bold text-[#0F2942]">Kantor Kelurahan Ampel</p>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Datang langsung membawa dokumen persyaratan ke loket pelayanan kelurahan.
+              </p>
+            </div>
+            <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1">
+              <p className="font-mono text-xs font-bold text-[#0B6E4F]">02. PENDAMPINGAN RW</p>
+              <p className="font-display font-bold text-[#0F2942]">Petugas Balai RW</p>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Ajukan dan konsultasikan berkas melalui Petugas Balai RW setempat.
+              </p>
+            </div>
+            <div className="p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-1">
+              <p className="font-mono text-xs font-bold text-[#0B6E4F]">03. MANDIRI ONLINE</p>
+              <p className="font-display font-bold text-[#0F2942]">Aplikasi KLAMPID</p>
+              <p className="text-xs sm:text-sm text-slate-600">
+                Ajukan secara mandiri langsung melalui aplikasi resmi KLAMPID.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-2 flex flex-wrap gap-3">
+            {onGoAdministrasiServices && (
+              <button
+                type="button"
+                onClick={onGoAdministrasiServices}
+                className="px-5 py-3 bg-[#0B6E4F] hover:bg-[#08553d] text-white text-sm sm:text-base font-semibold rounded-xl transition-colors inline-flex items-center gap-2 cursor-pointer"
+              >
+                <span>Persyaratan yang Dibutuhkan untuk Kelurahan</span>
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onCancel}
+              className="px-5 py-3 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 text-sm sm:text-base font-semibold rounded-xl transition-colors cursor-pointer"
+            >
+              Kembali ke Beranda
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
       <button
@@ -348,8 +433,6 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
               ? 'Ceritakan Masalah Anda Tanpa Bingung'
               : mode === 'bantuan'
               ? 'Permohonan Bantuan Warga'
-              : mode === 'administrasi'
-              ? 'Pengurusan Surat & Administrasi Kelurahan'
               : 'Pelaporan Masalah Kelurahan'}
           </h1>
           <div className="mt-4 grid grid-cols-5 gap-2" aria-hidden="true">

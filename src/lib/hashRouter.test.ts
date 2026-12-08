@@ -56,4 +56,11 @@ test('hashRouter serializes and parses public, service detail, dashboard, admin 
     mode: 'pengaduan',
     serviceId: 'LAY-A01',
   });
+
+  const gakinHash = buildHashFromState({ kind: 'route', route: 'cek-gakin' });
+  assert.equal(gakinHash, '#/cek-keluarga-miskin');
+  assert.deepEqual(parseHashToState(gakinHash), {
+    kind: 'route',
+    route: 'cek-gakin',
+  });
 });

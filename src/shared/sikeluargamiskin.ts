@@ -1,0 +1,344 @@
+export const SIKELUARGAMISKIN_URL = 'https://sikeluargamiskin.surabaya.go.id/';
+
+export interface SafeTextSegment {
+  text: string;
+  bold: boolean;
+}
+
+/**
+ * Safely parses simple `<b>...</b>` tags from SIKELUARGAMISKIN response message
+ * into plain text segments without using raw HTML injection.
+ */
+export function parseSafeGakinMessageSegments(rawMessage: string): SafeTextSegment[] {
+  const clean = String(rawMessage || '').replace(/\\\//g, '/').trim();
+  if (!clean) return [];
+
+  const segments: SafeTextSegment[] = [];
+  const tokenRegex = /<b>([\s\S]*?)<\/b>|<[^>]+>/gi;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = null;
+
+  while ((match = tokenRegex.exec(clean)) !== null) {
+    if (match.index > lastIndex) {
+      const plain = clean.slice(lastIndex, match.index);
+      if (plain) segments.push({ text: plain, bold: false });
+    }
+    if (typeof match[1] === 'string') {
+      const boldText = match[1].replace(/<[^>]+>/g, '');
+      if (boldText) segments.push({ text: boldText, bold: true });
+    }
+    lastIndex = tokenRegex.lastIndex;
+  }
+
+  if (lastIndex < clean.length) {
+    const tail = clean.slice(lastIndex);
+    if (tail) segments.push({ text: tail, bold: false });
+  }
+
+  return segments;
+}
+
+/**
+ * Transforms HTML fetched from sikeluargamiskin.surabaya.go.id so it renders
+ * cleanly inside a sandboxed iframe srcDoc without X-Frame-Options blocking,
+ * and bridges cekGAKIN() lookups back to the host app via postMessage.
+ */
+export function transformSikeluargamiskinHtml(rawHtml: string): string {
+  let html = String(rawHtml || '');
+  if (!html.trim()) return '';
+
+  // Ensure relative links/assets resolve against sikeluargamiskin.surabaya.go.id
+  if (/<head[^>]*>/i.test(html) && !/<base\s/i.test(html)) {
+    html = html.replace(
+      /<head([^>]*)>/i,
+      '<head$1>\n  <base href="https://sikeluargamiskin.surabaya.go.id/">'
+    );
+  }
+
+  // Prevent Html5QrcodeScanner camera errors inside sandboxed iframes from halting scripts
+  html = html.replace(
+    /var\s+html5QrcodeScanner\s*=\s*new\s+Html5QrcodeScanner\([\s\S]*?html5QrcodeScanner\.render\(onScanSuccess\);/i,
+    `try {
+      var html5QrcodeScanner = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: 250 });
+      html5QrcodeScanner.render(onScanSuccess);
+    } catch (e) { /* camera blocked in embedded preview */ }`
+  );
+
+  const bridgeScript = `
+  <script>
+    (function() {
+      function activateGakinTab() {
+        try {
+          if (window.jQuery && window.jQuery('#tabs-icons-text-2-tab').length) {
+            window.jQuery('#tabs-icons-text-2-tab').tab('show');
+          } else {
+            var t1 = document.getElementById('tabs-icons-text-1-tab');
+            var t2 = document.getElementById('tabs-icons-text-2-tab');
+            var p1 = document.getElementById('tabs-icons-text-1');
+            var p2 = document.getElementById('tabs-icons-text-2');
+            if (t1) t1.classList.remove('active');
+            if (t2) t2.classList.add('active');
+            if (p1) p1.classList.remove('active', 'show');
+            if (p2) p2.classList.add('active', 'show');
+          }
+        } catch (err) {}
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', activateGakinTab);
+      } else {
+        activateGakinTab();
+      }
+
+      function renderSafeMessage(container, rawMsg) {
+        while (container.firstChild) {
+          container.removeChild(container.firstChild);
+        }
+        var text = String(rawMsg || '').replace(/\\\\\\//g, '/');
+        var regex = /<b>([\\s\\S]*?)<\\/b>|<[^>]+>/gi;
+        var lastIdx = 0;
+        var m;
+        while ((m = regex.exec(text)) !== null) {
+          if (m.index > lastIdx) {
+            container.appendChild(document.createTextNode(text.slice(lastIdx, m.index)));
+          }
+          if (typeof m[1] === 'string') {
+            var b = document.createElement('b');
+            b.textContent = m[1].replace(/<[^>]+>/g, '');
+            container.appendChild(b);
+          }
+          lastIdx = regex.lastIndex;
+        }
+        if (lastIdx < text.length) {
+          container.appendChild(document.createTextNode(text.slice(lastIdx)));
+        }
+      }
+
+      window.cekGAKIN = function() {
+        var nikInput = document.getElementById('nik');
+        var nik = nikInput ? String(nikInput.value || '').trim() : '';
+        var viewEl = document.getElementById('viewdata1');
+        var preloadEls = document.getElementsByClassName('preload1');
+        if (viewEl) viewEl.style.display = 'none';
+        if (!nik) {
+          if (window.Toast && typeof window.Toast.fire === 'function') {
+            window.Toast.fire({ icon: 'error', title: 'Isi NIK-nya dulu..' });
+          } else if (viewEl) {
+            viewEl.className = 'alert alert-danger';
+            viewEl.textContent = 'Silakan isi NIK terlebih dahulu.';
+            viewEl.style.display = 'block';
+          }
+          return;
+        }
+        for (var i = 0; i < preloadEls.length; i++) {
+          preloadEls[i].style.display = 'block';
+        }
+        window.parent.postMessage({ type: 'SIKELUARGAMISKIN_CEK_NIK', nik: nik }, '*');
+      };
+
+      var nikField = document.getElementById('nik');
+      if (nikField) {
+        nikField.addEventListener('keydown', function(ev) {
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            window.cekGAKIN();
+          }
+        });
+      }
+
+      window.addEventListener('message', function(ev) {
+        var payload = ev && ev.data ? ev.data : null;
+        if (!payload || payload.type !== 'SIKELUARGAMISKIN_CEK_RESULT') return;
+        var preloadEls = document.getElementsByClassName('preload1');
+        for (var i = 0; i < preloadEls.length; i++) {
+          preloadEls[i].style.display = 'none';
+        }
+        var viewEl = document.getElementById('viewdata1');
+        if (!viewEl) return;
+        viewEl.className = payload.status ? 'alert alert-success' : 'alert alert-danger';
+        renderSafeMessage(viewEl, payload.message || payload.error || 'Tidak ada respons dari server.');
+        viewEl.style.display = 'block';
+      });
+    })();
+  </script>
+  `;
+
+  if (/<\/body>/i.test(html)) {
+    html = html.replace(/<\/body>/i, `${bridgeScript}\n</body>`);
+  } else {
+    html += bridgeScript;
+  }
+
+  return html;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Inlining aset (CSS / JS / gambar / font) agar tampilan iframe utuh */
+/* ------------------------------------------------------------------ */
+
+export const SIKELUARGAMISKIN_HOST = 'sikeluargamiskin.surabaya.go.id';
+
+export interface FetchedAsset {
+  /** Isi teks (untuk CSS/JS) */
+  text?: string;
+  /** Data URI base64 (untuk gambar/font) */
+  dataUri?: string;
+}
+
+export type AssetFetcher = (
+  url: string,
+  kind: 'text' | 'binary'
+) => Promise<FetchedAsset | null>;
+
+/** Mengubah URL relatif/protocol-relative/http menjadi https absolut. */
+export function resolveSikeluargamiskinUrl(raw: string, baseUrl: string = SIKELUARGAMISKIN_URL): string {
+  const val = String(raw || '').trim().replace(/^['"]|['"]$/g, '');
+  if (!val || /^(data:|blob:|javascript:|#|about:)/i.test(val)) return val;
+  try {
+    const u = new URL(val, baseUrl);
+    if (u.hostname === SIKELUARGAMISKIN_HOST) u.protocol = 'https:';
+    return u.toString();
+  } catch {
+    return val;
+  }
+}
+
+function isHostAsset(url: string): boolean {
+  try {
+    return new URL(url).hostname === SIKELUARGAMISKIN_HOST;
+  } catch {
+    return false;
+  }
+}
+
+async function replaceAsync(
+  input: string,
+  regex: RegExp,
+  fn: (...m: string[]) => Promise<string>
+): Promise<string> {
+  const jobs: Promise<string>[] = [];
+  input.replace(regex, (...args: unknown[]) => {
+    jobs.push(fn(...(args as string[])));
+    return '';
+  });
+  const results = await Promise.all(jobs);
+  let i = 0;
+  return input.replace(regex, () => results[i++]);
+}
+
+/** Menulis ulang url(...) di dalam CSS: absolut + data URI untuk aset domain asal. */
+async function inlineCssUrls(css: string, cssUrl: string, fetcher: AssetFetcher): Promise<string> {
+  return replaceAsync(css, /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, async (_m, _q, ref) => {
+    const abs = resolveSikeluargamiskinUrl(ref, cssUrl);
+    if (/^data:/i.test(abs)) return `url("${abs}")`;
+    if (isHostAsset(abs)) {
+      const asset = await fetcher(abs, 'binary');
+      if (asset?.dataUri) return `url("${asset.dataUri}")`;
+    }
+    return `url("${abs}")`;
+  });
+}
+
+/**
+ * Mengambil dan menyisipkan CSS, JS, gambar, dan font dari
+ * sikeluargamiskin.surabaya.go.id langsung ke dalam HTML, karena server asal
+ * menolak memuat aset untuk dokumen iframe (origin null / Referer domain lain).
+ */
+export async function inlineSikeluargamiskinAssets(rawHtml: string, fetcher: AssetFetcher): Promise<string> {
+  let html = String(rawHtml || '');
+  if (!html.trim()) return '';
+
+  // 1) Paksa https untuk domain asal (cegah mixed content diblokir browser)
+  html = html.replace(/http:\/\/sikeluargamiskin\.surabaya\.go\.id/gi, 'https://' + SIKELUARGAMISKIN_HOST);
+
+  // 2) Jangan kirim Referer ke aset yang masih dimuat langsung
+  if (/<head[^>]*>/i.test(html) && !/name=["']referrer["']/i.test(html)) {
+    html = html.replace(/<head([^>]*)>/i, '<head$1>\n  <meta name="referrer" content="no-referrer">');
+  }
+
+  // 3) Stylesheet -> <style>
+  html = await replaceAsync(html, /<link\b[^>]*>/gi, async (tag) => {
+    if (!/rel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
+    const hrefMatch = tag.match(/href\s*=\s*["']([^"']+)["']/i);
+    if (!hrefMatch) return tag;
+    const abs = resolveSikeluargamiskinUrl(hrefMatch[1]);
+    if (!isHostAsset(abs)) return tag.replace(/\s(integrity|crossorigin)(=["'][^"']*["'])?/gi, '');
+    const asset = await fetcher(abs, 'text');
+    if (!asset?.text) return tag;
+    const css = await inlineCssUrls(asset.text, abs, fetcher);
+    return `<style data-src="${abs}">\n${css.replace(/<\/style/gi, '<\\/style')}\n</style>`;
+  });
+
+  // 4) Script eksternal -> script inline (urutan tetap terjaga)
+  html = await replaceAsync(html, /<script\b([^>]*)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi, async (tag, pre, src, post) => {
+    const abs = resolveSikeluargamiskinUrl(src);
+    if (!isHostAsset(abs)) return tag.replace(/\s(integrity|crossorigin)(=["'][^"']*["'])?/gi, '');
+    const asset = await fetcher(abs, 'text');
+    if (!asset?.text) return tag;
+    const attrs = `${pre} ${post}`.replace(/\s(defer|async|integrity|crossorigin)(=["'][^"']*["'])?/gi, '').trim();
+    return `<script${attrs ? ' ' + attrs : ''} data-src="${abs}">\n${asset.text.replace(/<\/script/gi, '<\\/script')}\n</script>`;
+  });
+
+  // 5) <img src> -> data URI
+  html = await replaceAsync(html, /(<img\b[^>]*\bsrc\s*=\s*)(["'])([^"']+)\2/gi, async (_m, pre, q, src) => {
+    const abs = resolveSikeluargamiskinUrl(src);
+    if (isHostAsset(abs)) {
+      const asset = await fetcher(abs, 'binary');
+      if (asset?.dataUri) return `${pre}${q}${asset.dataUri}${q}`;
+    }
+    return `${pre}${q}${abs}${q}`;
+  });
+
+  // 6) url(...) di atribut style / blok <style> bawaan halaman
+  html = await replaceAsync(html, /url\(\s*(&quot;|['"]?)([^'")&]+)\1\s*\)/gi, async (m, _q, ref) => {
+    if (/^data:/i.test(ref)) return m;
+    const abs = resolveSikeluargamiskinUrl(ref);
+    if (isHostAsset(abs)) {
+      const asset = await fetcher(abs, 'binary');
+      if (asset?.dataUri) return `url('${asset.dataUri}')`;
+    }
+    return `url('${abs}')`;
+  });
+
+  return html;
+}
+
+/** Fetcher default berbasis fetch() (Node 18+/server.ts) dengan cache & batas ukuran. */
+export function createNodeAssetFetcher(maxBytes = 2_500_000): AssetFetcher {
+  const cache = new Map<string, Promise<FetchedAsset | null>>();
+  return (url, kind) => {
+    const key = kind + '|' + url;
+    if (!cache.has(key)) {
+      cache.set(
+        key,
+        (async () => {
+          try {
+            const r = await fetch(url, {
+              headers: { 'User-Agent': 'Mozilla/5.0 (WARGA-AMPEL-Proxy)', Referer: SIKELUARGAMISKIN_URL },
+              signal: AbortSignal.timeout(12000),
+            });
+            if (!r.ok) return null;
+            const buf = Buffer.from(await r.arrayBuffer());
+            if (buf.length > maxBytes) return null;
+            if (kind === 'text') return { text: buf.toString('utf8') };
+            const type = (r.headers.get('content-type') || guessMime(url)).split(';')[0].trim();
+            return { dataUri: `data:${type};base64,${buf.toString('base64')}` };
+          } catch {
+            return null;
+          }
+        })()
+      );
+    }
+    return cache.get(key)!;
+  };
+}
+
+export function guessMime(url: string): string {
+  const ext = (url.split('?')[0].split('#')[0].split('.').pop() || '').toLowerCase();
+  const map: Record<string, string> = {
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml',
+    webp: 'image/webp', ico: 'image/x-icon', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf',
+    otf: 'font/otf', eot: 'application/vnd.ms-fontobject',
+  };
+  return map[ext] || 'application/octet-stream';
+}
