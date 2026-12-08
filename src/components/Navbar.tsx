@@ -1,5 +1,6 @@
 import React from 'react';
 import { PublicUserSession } from '../shared/types';
+import { prefetchSikeluargamiskinHtml } from '../lib/sikeluargamiskinCache';
 
 export type PublicRoute =
   | 'home'
@@ -100,6 +101,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('cek-gakin')}
+            onMouseEnter={prefetchSikeluargamiskinHtml}
+            onFocus={prefetchSikeluargamiskinHtml}
             className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeRoute === 'cek-gakin'
                 ? 'border-[#0B6E4F] text-[#0F2942] font-semibold'
@@ -194,6 +197,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('cek-gakin')}
+          onTouchStart={prefetchSikeluargamiskinHtml}
           className={`px-2 py-1.5 rounded whitespace-nowrap shrink-0 ${
             activeRoute === 'cek-gakin' ? 'text-[#0B6E4F] font-semibold bg-emerald-50' : ''
           }`}

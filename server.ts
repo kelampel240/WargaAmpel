@@ -429,20 +429,47 @@ async function startServer() {
     return res.json({ announcements: list });
   });
 
+  const skmAssetFetcher = createNodeAssetFetcher();
+  let skmHtmlCache: { html: string; expiresAt: number } | null = null;
+  let skmInflight: Promise<string> | null = null;
+
+  const getCachedOrFetchSkmHtml = async (): Promise<string> => {
+    if (skmHtmlCache && Date.now() < skmHtmlCache.expiresAt) {
+      return skmHtmlCache.html;
+    }
+    if (!skmInflight) {
+      skmInflight = (async () => {
+        const upstream = await fetch(SIKELUARGAMISKIN_URL, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (WARGA-AMPEL-Proxy)' },
+          signal: AbortSignal.timeout(12000),
+        });
+        if (!upstream.ok) {
+          throw new Error(`Situs sikeluargamiskin.surabaya.go.id merespons status ${upstream.status}.`);
+        }
+        const rawHtml = await upstream.text();
+        const inlined = await inlineSikeluargamiskinAssets(rawHtml, skmAssetFetcher);
+        const transformed = transformSikeluargamiskinHtml(inlined);
+        skmHtmlCache = {
+          html: transformed,
+          expiresAt: Date.now() + 6 * 60 * 60 * 1000,
+        };
+        return transformed;
+      })().finally(() => {
+        skmInflight = null;
+      });
+    }
+    return skmInflight;
+  };
+
+  // Warm cache di latar belakang tanpa memblokir startup server
+  setTimeout(() => {
+    getCachedOrFetchSkmHtml().catch(() => {});
+  }, 1500);
+
   app.get('/api/public/sikeluargamiskin/html', async (_req, res) => {
     try {
-      const upstream = await fetch(SIKELUARGAMISKIN_URL, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (WARGA-AMPEL-Proxy)' },
-        signal: AbortSignal.timeout(12000),
-      });
-      if (!upstream.ok) {
-        return res.status(502).json({
-          error: `Situs sikeluargamiskin.surabaya.go.id merespons status ${upstream.status}.`,
-        });
-      }
-      const rawHtml = await upstream.text();
-      const inlined = await inlineSikeluargamiskinAssets(rawHtml, createNodeAssetFetcher());
-      return res.json({ html: transformSikeluargamiskinHtml(inlined) });
+      const html = await getCachedOrFetchSkmHtml();
+      return res.json({ html });
     } catch (err) {
       return res.status(502).json({
         error: (err as Error).message || 'Gagal mengambil tampilan sikeluargamiskin.surabaya.go.id.',

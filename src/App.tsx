@@ -20,6 +20,7 @@ import { CitizenDashboard } from './components/CitizenDashboard';
 import { AdminDashboard, SidebarModule } from './components/AdminDashboard';
 import { OrgPublicPortal } from './components/OrgPublicPortal';
 import { CekKeluargaMiskinView } from './components/CekKeluargaMiskinView';
+import { prefetchSikeluargamiskinHtml } from './lib/sikeluargamiskinCache';
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -218,6 +219,9 @@ export default function App() {
 
   useEffect(() => {
     loadPublicData();
+    const prefetchTimer = window.setTimeout(() => {
+      prefetchSikeluargamiskinHtml();
+    }, 2000);
 
     // Ensure initial URL has an explicit internal hash without breaking query params
     if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
@@ -272,6 +276,7 @@ export default function App() {
     }
 
     return () => {
+      window.clearTimeout(prefetchTimer);
       window.removeEventListener('popstate', handlePopOrHashChange);
       window.removeEventListener('hashchange', handlePopOrHashChange);
     };

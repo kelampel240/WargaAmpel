@@ -3421,7 +3421,7 @@ function transformSikeluargamiskinHtmlGas_(rawHtml) {
 var SKM_BASE_ = 'https://sikeluargamiskin.surabaya.go.id/';
 var SKM_HOST_ = 'sikeluargamiskin.surabaya.go.id';
 var SKM_MAX_ASSET_BYTES_ = 2500000;
-var SKM_CACHE_KEY_ = 'SKM_HTML_V2';
+var SKM_CACHE_KEY_ = 'SKM_HTML_V3';
 
 /** Resolusi URL sederhana (GAS tidak punya kelas URL). */
 function skmResolveUrl_(ref, baseUrl) {
@@ -3455,6 +3455,10 @@ function skmResolveUrl_(ref, baseUrl) {
 
 function skmIsHost_(url) {
   return /^https:\/\/sikeluargamiskin\.surabaya\.go\.id\//i.test(String(url || ''));
+}
+
+function skmIsLegacyFont_(url) {
+  return /(\.eot|\.ttf|webfont\.svg|nucleo-icons\.svg)(\?|#|$)/i.test(String(url || ''));
 }
 
 function skmGuessMime_(url) {
@@ -3519,19 +3523,19 @@ function skmInlineAssets_(rawHtml) {
     if (h) { var cu = skmResolveUrl_(h[1]); if (skmIsHost_(cu)) { round1.push(cu); cssUrls.push(cu); } }
   }
   while ((m = scriptRe.exec(html)) !== null) {
-    var su = skmResolveUrl_(m[2]); if (skmIsHost_(su)) round1.push(su);
+    var su = skmResolveUrl_(m[2]); if (skmIsHost_(su) && !/html5-qrcode/i.test(su)) round1.push(su);
   }
   while ((m = imgRe.exec(html)) !== null) {
     var iu = skmResolveUrl_(m[3]); if (skmIsHost_(iu)) round1.push(iu);
   }
   while ((m = urlRe.exec(html)) !== null) {
-    var uu = skmResolveUrl_(m[2]); if (skmIsHost_(uu)) round1.push(uu);
+    var uu = skmResolveUrl_(m[2]); if (skmIsHost_(uu) && !skmIsLegacyFont_(uu)) round1.push(uu);
   }
 
   var store = {};
   skmFetchAll_(round1, store);
 
-  // Putaran 2: font & gambar yang dirujuk dari dalam CSS
+  // Putaran 2: font woff2/woff & gambar yang dirujuk dari dalam CSS
   var round2 = [];
   var cssUrlRe = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
   for (var c = 0; c < cssUrls.length; c++) {
@@ -3541,23 +3545,26 @@ function skmInlineAssets_(rawHtml) {
     cssUrlRe.lastIndex = 0;
     while ((mm = cssUrlRe.exec(cssAsset.text)) !== null) {
       var ru = skmResolveUrl_(mm[2], cssUrls[c]);
-      if (skmIsHost_(ru)) round2.push(ru);
+      if (skmIsHost_(ru) && !skmIsLegacyFont_(ru)) round2.push(ru);
     }
   }
   skmFetchAll_(round2, store);
 
+  var seenStyles = {};
   html = html.replace(linkRe, function (tag) {
     if (!/rel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
     var hm = tag.match(/href\s*=\s*["']([^"']+)["']/i);
     if (!hm) return tag;
     var abs = skmResolveUrl_(hm[1]);
+    if (seenStyles[abs]) return '';
+    seenStyles[abs] = true;
     if (!skmIsHost_(abs)) return tag.replace(/\s(integrity|crossorigin)(=["'][^"']*["'])?/gi, '');
     var asset = store[abs];
     if (!asset) return tag;
     var css = asset.text.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, function (_m, _q, ref) {
       var a = skmResolveUrl_(ref, abs);
       if (/^data:/i.test(a)) return 'url("' + a + '")';
-      if (skmIsHost_(a) && store[a]) return 'url("' + store[a].dataUri + '")';
+      if (skmIsHost_(a) && !skmIsLegacyFont_(a) && store[a]) return 'url("' + store[a].dataUri + '")';
       return 'url("' + a + '")';
     });
     return '<style data-src="' + abs + '">\n' + css.replace(/<\/style/gi, '<\\/style') + '\n</style>';
@@ -3565,6 +3572,7 @@ function skmInlineAssets_(rawHtml) {
 
   html = html.replace(scriptRe, function (tag, pre, src, post) {
     var abs = skmResolveUrl_(src);
+    if (/html5-qrcode/i.test(abs)) return '';
     if (!skmIsHost_(abs)) return tag.replace(/\s(integrity|crossorigin)(=["'][^"']*["'])?/gi, '');
     var asset = store[abs];
     if (!asset) return tag;
@@ -3582,7 +3590,7 @@ function skmInlineAssets_(rawHtml) {
   html = html.replace(urlRe, function (whole, _q, ref) {
     if (/^data:/i.test(ref)) return whole;
     var abs = skmResolveUrl_(ref);
-    if (skmIsHost_(abs) && store[abs]) return "url('" + store[abs].dataUri + "')";
+    if (skmIsHost_(abs) && !skmIsLegacyFont_(abs) && store[abs]) return "url('" + store[abs].dataUri + "')";
     return "url('" + abs + "')";
   });
 

@@ -7,13 +7,18 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import {
+  fetchSikeluargamiskinHtmlCached,
+  readClientSkmCache,
+} from '../lib/sikeluargamiskinCache';
+import {
   parseSafeGakinMessageSegments,
   SIKELUARGAMISKIN_URL,
 } from '../shared/sikeluargamiskin';
 
 export const CekKeluargaMiskinView: React.FC = () => {
-  const [proxyHtml, setProxyHtml] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(true);
+  const initialCached = readClientSkmCache();
+  const [proxyHtml, setProxyHtml] = useState<string>(initialCached);
+  const [loading, setLoading] = useState<boolean>(!initialCached);
   const [loadError, setLoadError] = useState<string>('');
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
 
@@ -26,15 +31,18 @@ export const CekKeluargaMiskinView: React.FC = () => {
   } | null>(null);
   const [fallbackError, setFallbackError] = useState<string>('');
 
-  const loadWebsiteBox = useCallback(async () => {
+  const loadWebsiteBox = useCallback(async (forceRefresh = false) => {
+    const cached = forceRefresh ? '' : readClientSkmCache();
+    if (cached) {
+      setProxyHtml(cached);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setLoadError('');
     try {
-      const res = await apiFetch<{ html?: string }>('/api/public/sikeluargamiskin/html');
-      if (!res?.html) {
-        throw new Error('Tampilan halaman sikeluargamiskin.surabaya.go.id kosong.');
-      }
-      setProxyHtml(res.html);
+      const html = await fetchSikeluargamiskinHtmlCached(forceRefresh);
+      setProxyHtml(html);
     } catch (err) {
       setProxyHtml('');
       setLoadError(
@@ -47,7 +55,7 @@ export const CekKeluargaMiskinView: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    loadWebsiteBox();
+    loadWebsiteBox(false);
   }, [loadWebsiteBox]);
 
   useEffect(() => {

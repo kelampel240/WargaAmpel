@@ -226,12 +226,16 @@ async function replaceAsync(
   return input.replace(regex, () => results[i++]);
 }
 
+function isLegacyFontFallbackUrl(url: string): boolean {
+  return /(\.eot|\.ttf|webfont\.svg|nucleo-icons\.svg)(\?|#|$)/i.test(url);
+}
+
 /** Menulis ulang url(...) di dalam CSS: absolut + data URI untuk aset domain asal. */
 async function inlineCssUrls(css: string, cssUrl: string, fetcher: AssetFetcher): Promise<string> {
   return replaceAsync(css, /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi, async (_m, _q, ref) => {
     const abs = resolveSikeluargamiskinUrl(ref, cssUrl);
     if (/^data:/i.test(abs)) return `url("${abs}")`;
-    if (isHostAsset(abs)) {
+    if (isHostAsset(abs) && !isLegacyFontFallbackUrl(abs)) {
       const asset = await fetcher(abs, 'binary');
       if (asset?.dataUri) return `url("${asset.dataUri}")`;
     }
@@ -256,12 +260,15 @@ export async function inlineSikeluargamiskinAssets(rawHtml: string, fetcher: Ass
     html = html.replace(/<head([^>]*)>/i, '<head$1>\n  <meta name="referrer" content="no-referrer">');
   }
 
-  // 3) Stylesheet -> <style>
+  // 3) Stylesheet -> <style> (hindari duplikat stylesheet yang sama)
+  const seenStyles = new Set<string>();
   html = await replaceAsync(html, /<link\b[^>]*>/gi, async (tag) => {
     if (!/rel\s*=\s*["']?stylesheet/i.test(tag)) return tag;
     const hrefMatch = tag.match(/href\s*=\s*["']([^"']+)["']/i);
     if (!hrefMatch) return tag;
     const abs = resolveSikeluargamiskinUrl(hrefMatch[1]);
+    if (seenStyles.has(abs)) return '';
+    seenStyles.add(abs);
     if (!isHostAsset(abs)) return tag.replace(/\s(integrity|crossorigin)(=["'][^"']*["'])?/gi, '');
     const asset = await fetcher(abs, 'text');
     if (!asset?.text) return tag;
@@ -269,9 +276,10 @@ export async function inlineSikeluargamiskinAssets(rawHtml: string, fetcher: Ass
     return `<style data-src="${abs}">\n${css.replace(/<\/style/gi, '<\\/style')}\n</style>`;
   });
 
-  // 4) Script eksternal -> script inline (urutan tetap terjaga)
+  // 4) Script eksternal -> script inline (lewati html5-qrcode.min.js yang besar & tidak dipakai di iframe)
   html = await replaceAsync(html, /<script\b([^>]*)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi, async (tag, pre, src, post) => {
     const abs = resolveSikeluargamiskinUrl(src);
+    if (/html5-qrcode/i.test(abs)) return '';
     if (!isHostAsset(abs)) return tag.replace(/\s(integrity|crossorigin)(=["'][^"']*["'])?/gi, '');
     const asset = await fetcher(abs, 'text');
     if (!asset?.text) return tag;
@@ -293,7 +301,7 @@ export async function inlineSikeluargamiskinAssets(rawHtml: string, fetcher: Ass
   html = await replaceAsync(html, /url\(\s*(&quot;|['"]?)([^'")&]+)\1\s*\)/gi, async (m, _q, ref) => {
     if (/^data:/i.test(ref)) return m;
     const abs = resolveSikeluargamiskinUrl(ref);
-    if (isHostAsset(abs)) {
+    if (isHostAsset(abs) && !isLegacyFontFallbackUrl(abs)) {
       const asset = await fetcher(abs, 'binary');
       if (asset?.dataUri) return `url('${asset.dataUri}')`;
     }
