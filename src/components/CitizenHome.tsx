@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -31,7 +31,10 @@ import {
   SheetProgram,
 } from '../shared/types';
 import { formatTanggalIndo } from '../lib/api';
-import { ServiceFormDownloadView } from './ServiceFormDownloadView';
+
+const ServiceFormDownloadView = lazy(() =>
+  import('./ServiceFormDownloadView').then((m) => ({ default: m.ServiceFormDownloadView }))
+);
 
 import heroFallbackImg from '../assets/images/hero_desa_ampel_1795122998295.jpg';
 import kerjaBaktiFallbackImg from '../assets/images/program_kerja_bakti_1795123000265.jpg';
@@ -82,7 +85,15 @@ const BerandaImageFrame: React.FC<{
   fallbackTitle: string;
   className?: string;
   imgClassName?: string;
-}> = ({ src, alt, fallbackTitle, className = '', imgClassName = 'w-full h-full object-cover' }) => {
+  eager?: boolean;
+}> = ({
+  src,
+  alt,
+  fallbackTitle,
+  className = '',
+  imgClassName = 'w-full h-full object-cover',
+  eager = false,
+}) => {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -104,6 +115,8 @@ const BerandaImageFrame: React.FC<{
     <img
       src={src}
       alt={alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={imgClassName}
@@ -212,12 +225,14 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
   if (activeSection === 'services') {
     if (selectedServiceForForms) {
       return (
-        <ServiceFormDownloadView
-          service={selectedServiceForForms}
-          footer={beranda?.footer}
-          templateFiles={templateFiles}
-          onBack={() => selectService(null)}
-        />
+        <Suspense fallback={<div className="p-10 text-center text-sm text-slate-600">Memuat formulir layanan...</div>}>
+          <ServiceFormDownloadView
+            service={selectedServiceForForms}
+            footer={beranda?.footer}
+            templateFiles={templateFiles}
+            onBack={() => selectService(null)}
+          />
+        </Suspense>
       );
     }
 
@@ -592,6 +607,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                   fallbackTitle={heroTitle}
                   className="w-full h-full"
                   imgClassName="w-full h-full object-cover"
+                  eager
                 />
                 <div
                   aria-hidden="true"
@@ -1101,6 +1117,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                 fallbackTitle={heroTitle}
                 className="w-full h-full"
                 imgClassName="w-full h-full object-cover"
+                eager
               />
               <div
                 aria-hidden="true"

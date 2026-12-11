@@ -322,13 +322,6 @@ export function buildOrgStructureSheets(data: AdminOrgStructureResponse): ExcelS
   ];
 }
 
-export function exportOrgStructureToExcel(
-  data: AdminOrgStructureResponse,
-  filename = `STRUKTUR_ORGANISASI_WARGA_AMPEL_${todayFileStamp()}.xlsx`
-): void {
-  downloadExcelFile(buildOrgStructureSheets(data), filename);
-}
-
 const ENTITY_SHEET_INDEX: Record<OrgEntityType, number> = {
   kelurahan: 0,
   tp_pkk: 1,

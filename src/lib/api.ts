@@ -11,10 +11,8 @@ export const DEFAULT_GAS_WEB_APP_URL =
 
 export const DEFAULT_DRIVE_FOLDER_ID = '1gT7JFuHwe2LYhJp2BlZeQ9j5tgLC2IJx';
 export const BERANDA_DRIVE_FOLDER_ID = '1wR1Kt5shcFFll0OiM3-Jxtv8MauBOkFv';
-export const DEFAULT_DRIVE_FOLDER_URL = `https://drive.google.com/drive/folders/${DEFAULT_DRIVE_FOLDER_ID}`;
 export const BERANDA_DRIVE_FOLDER_URL = `https://drive.google.com/drive/folders/${BERANDA_DRIVE_FOLDER_ID}`;
 export const DEFAULT_SPREADSHEET_ID = '1yGeHQ_rWh24fhTrK9NP19hO3L0TwoKXOVboczMAPhkY';
-export const DEFAULT_SPREADSHEET_URL = `https://docs.google.com/spreadsheets/d/${DEFAULT_SPREADSHEET_ID}/edit`;
 
 export async function fetchGasConnectionStatus(): Promise<{
   connected: boolean;
@@ -94,12 +92,6 @@ export function setGasWebAppUrl(url: string): void {
   }
   if (typeof window !== 'undefined') {
     localStorage.setItem(GAS_URL_STORAGE_KEY, trimmed);
-  }
-}
-
-export function resetGasWebAppUrl(): void {
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem(GAS_URL_STORAGE_KEY);
   }
 }
 

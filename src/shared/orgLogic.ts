@@ -76,10 +76,6 @@ export function normalizeIndonesianPhone(phone?: string | number | null): string
   return cleaned;
 }
 
-export function cleanPhoneRaw(phone?: string | number | null): string {
-  return normalizeIndonesianPhone(phone);
-}
-
 export function isValidIndonesianPhone(phone?: string | number | null): boolean {
   const cleaned = normalizeIndonesianPhone(phone);
   if (!cleaned) return true; // Nomor HP opsional

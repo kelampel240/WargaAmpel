@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { OrgPublicProfile } from '../shared/types';
 
-export function getCategoryMeta(kategori: OrgPublicProfile['kategori']): {
+function getCategoryMeta(kategori: OrgPublicProfile['kategori']): {
   label: string;
   Icon: React.ComponentType<{ className?: string }>;
   badgeBg: string;

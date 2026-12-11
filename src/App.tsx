@@ -1,5 +1,5 @@
-import React, { Component, ErrorInfo, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { Clock, Mail, MapPin, Phone } from 'lucide-react';
+import { Component, ErrorInfo, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Clock, Loader2, Mail, MapPin, Phone } from 'lucide-react';
 import {
   DEFAULT_KELURAHAN_SECTIONS,
   PublicBerandaResponse,
@@ -13,15 +13,38 @@ import { apiFetch, clearAuth, getStoredToken, getStoredUser, persistAuth } from 
 import { AppHashState, buildHashFromState, parseHashToState } from './lib/hashRouter';
 import { Navbar, PublicRoute } from './components/Navbar';
 import { CitizenHome, WizardEntryMode } from './components/CitizenHome';
-import { ReportWizard } from './components/ReportWizard';
-import { TrackReportView } from './components/TrackReportView';
-import { AuthModal } from './components/AuthModal';
-import { CitizenDashboard } from './components/CitizenDashboard';
-import { AdminDashboard, SidebarModule } from './components/AdminDashboard';
-import { OrgPublicPortal } from './components/OrgPublicPortal';
-import { CekKeluargaMiskinView } from './components/CekKeluargaMiskinView';
+import type { SidebarModule } from './components/AdminDashboard';
 import { prefetchSikeluargamiskinHtml } from './lib/sikeluargamiskinCache';
 import { useDeviceMode } from './lib/deviceMode';
+
+const ReportWizard = lazy(() =>
+  import('./components/ReportWizard').then((m) => ({ default: m.ReportWizard }))
+);
+const TrackReportView = lazy(() =>
+  import('./components/TrackReportView').then((m) => ({ default: m.TrackReportView }))
+);
+const AuthModal = lazy(() =>
+  import('./components/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const CitizenDashboard = lazy(() =>
+  import('./components/CitizenDashboard').then((m) => ({ default: m.CitizenDashboard }))
+);
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
+const OrgPublicPortal = lazy(() =>
+  import('./components/OrgPublicPortal').then((m) => ({ default: m.OrgPublicPortal }))
+);
+const CekKeluargaMiskinView = lazy(() =>
+  import('./components/CekKeluargaMiskinView').then((m) => ({ default: m.CekKeluargaMiskinView }))
+);
+
+const RouteLoadingFallback = () => (
+  <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-6 text-slate-600">
+    <Loader2 className="w-7 h-7 text-[#0B6E4F] animate-spin" aria-hidden="true" />
+    <p className="text-sm font-medium">Memuat halaman...</p>
+  </div>
+);
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -370,97 +393,99 @@ export default function App() {
         />
 
         <div className="flex-1">
-          {wizardState.open ? (
-            <ReportWizard
-              mode={wizardState.mode}
-              services={services}
-              reportSections={reportSections}
-              preselectedService={resolvedWizardPreselected}
-              user={user}
-              onCancel={handleWizardCancel}
-              onTrackTicket={(ticketId) => {
-                commitHashNavigation({ kind: 'route', route: 'track', ticketId });
-              }}
-              onGoAdministrasiServices={() => {
-                setServiceCatalogGroup('C. Administrasi');
-                setServicesResetNonce((n) => n + 1);
-                commitHashNavigation({ kind: 'route', route: 'services', serviceId: undefined });
-              }}
-            />
-          ) : route === 'track' ? (
-            <TrackReportView key={trackPrefill} initialTicketId={trackPrefill} />
-          ) : route === 'struktur' ? (
-            <OrgPublicPortal />
-          ) : route === 'cek-gakin' ? (
-            <CekKeluargaMiskinView isAndroid={isAndroid} />
-          ) : route === 'citizen-dashboard' && user ? (
-            <CitizenDashboard
-              user={user}
-              templateFiles={templateFiles}
-              onNewReport={() => handleStartWizard('pengaduan')}
-              onGoServices={() => handleNavigate('services')}
-            />
-          ) : route === 'admin' && user && user.role !== 'WARGA' ? (
-            <AdminDashboard
-              user={user}
-              initialTab={adminInitialTab}
-              onTabChange={(tab) => {
-                commitHashNavigation(
-                  { kind: 'route', route: 'admin', adminTab: tab },
-                  { scrollTop: false }
-                );
-              }}
-              onServicesChanged={loadPublicData}
-            />
-          ) : (
-            <CitizenHome
-              services={services}
-              announcements={announcements}
-              templateFiles={templateFiles}
-              beranda={beranda}
-              berandaLoading={berandaLoading}
-              loading={publicLoading}
-              loadError={publicError}
-              onRetry={loadPublicData}
-              isAndroid={isAndroid}
-              activeSection={
-                route === 'services'
-                  ? 'services'
-                  : route === 'announcements'
-                  ? 'announcements'
-                  : 'home'
-              }
-              selectedServiceId={selectedServiceId}
-              onSelectServiceForForms={(svc) => {
-                if (svc) {
-                  commitHashNavigation({
-                    kind: 'route',
-                    route: 'services',
-                    serviceId: svc.ID_LAYANAN,
-                  });
-                } else if (hasInternalHistoryRef.current) {
-                  window.history.back();
-                } else {
-                  commitHashNavigation({
-                    kind: 'route',
-                    route: 'services',
-                    serviceId: undefined,
-                  });
+          <Suspense fallback={<RouteLoadingFallback />}>
+            {wizardState.open ? (
+              <ReportWizard
+                mode={wizardState.mode}
+                services={services}
+                reportSections={reportSections}
+                preselectedService={resolvedWizardPreselected}
+                user={user}
+                onCancel={handleWizardCancel}
+                onTrackTicket={(ticketId) => {
+                  commitHashNavigation({ kind: 'route', route: 'track', ticketId });
+                }}
+                onGoAdministrasiServices={() => {
+                  setServiceCatalogGroup('C. Administrasi');
+                  setServicesResetNonce((n) => n + 1);
+                  commitHashNavigation({ kind: 'route', route: 'services', serviceId: undefined });
+                }}
+              />
+            ) : route === 'track' ? (
+              <TrackReportView key={trackPrefill} initialTicketId={trackPrefill} />
+            ) : route === 'struktur' ? (
+              <OrgPublicPortal />
+            ) : route === 'cek-gakin' ? (
+              <CekKeluargaMiskinView isAndroid={isAndroid} />
+            ) : route === 'citizen-dashboard' && user ? (
+              <CitizenDashboard
+                user={user}
+                templateFiles={templateFiles}
+                onNewReport={() => handleStartWizard('pengaduan')}
+                onGoServices={() => handleNavigate('services')}
+              />
+            ) : route === 'admin' && user && user.role !== 'WARGA' ? (
+              <AdminDashboard
+                user={user}
+                initialTab={adminInitialTab}
+                onTabChange={(tab) => {
+                  commitHashNavigation(
+                    { kind: 'route', route: 'admin', adminTab: tab },
+                    { scrollTop: false }
+                  );
+                }}
+                onServicesChanged={loadPublicData}
+              />
+            ) : (
+              <CitizenHome
+                services={services}
+                announcements={announcements}
+                templateFiles={templateFiles}
+                beranda={beranda}
+                berandaLoading={berandaLoading}
+                loading={publicLoading}
+                loadError={publicError}
+                onRetry={loadPublicData}
+                isAndroid={isAndroid}
+                activeSection={
+                  route === 'services'
+                    ? 'services'
+                    : route === 'announcements'
+                    ? 'announcements'
+                    : 'home'
                 }
-              }}
-              onStartWizard={handleStartWizard}
-              onGoTrack={() => handleNavigate('track')}
-              onGoAllAnnouncements={() => handleNavigate('announcements')}
-              onGoAllServices={(initialGroup) => {
-                setServiceCatalogGroup(initialGroup || 'ALL');
-                setServicesResetNonce((n) => n + 1);
-                commitHashNavigation({ kind: 'route', route: 'services', serviceId: undefined });
-              }}
-              onGoStruktur={() => handleNavigate('struktur')}
-              servicesResetNonce={servicesResetNonce}
-              preferredServiceGroup={serviceCatalogGroup}
-            />
-          )}
+                selectedServiceId={selectedServiceId}
+                onSelectServiceForForms={(svc) => {
+                  if (svc) {
+                    commitHashNavigation({
+                      kind: 'route',
+                      route: 'services',
+                      serviceId: svc.ID_LAYANAN,
+                    });
+                  } else if (hasInternalHistoryRef.current) {
+                    window.history.back();
+                  } else {
+                    commitHashNavigation({
+                      kind: 'route',
+                      route: 'services',
+                      serviceId: undefined,
+                    });
+                  }
+                }}
+                onStartWizard={handleStartWizard}
+                onGoTrack={() => handleNavigate('track')}
+                onGoAllAnnouncements={() => handleNavigate('announcements')}
+                onGoAllServices={(initialGroup) => {
+                  setServiceCatalogGroup(initialGroup || 'ALL');
+                  setServicesResetNonce((n) => n + 1);
+                  commitHashNavigation({ kind: 'route', route: 'services', serviceId: undefined });
+                }}
+                onGoStruktur={() => handleNavigate('struktur')}
+                servicesResetNonce={servicesResetNonce}
+                preferredServiceGroup={serviceCatalogGroup}
+              />
+            )}
+          </Suspense>
         </div>
 
         {/* 7. FOOTER KONTAK KANTOR KELURAHAN & JAM LAYANAN */}
@@ -528,10 +553,12 @@ export default function App() {
         </footer>
 
         {showAuthModal && (
-          <AuthModal
-            onClose={() => setShowAuthModal(false)}
-            onSuccess={handleAuthSuccess}
-          />
+          <Suspense fallback={null}>
+            <AuthModal
+              onClose={() => setShowAuthModal(false)}
+              onSuccess={handleAuthSuccess}
+            />
+          </Suspense>
         )}
       </div>
     </AppErrorBoundary>
