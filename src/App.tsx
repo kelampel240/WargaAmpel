@@ -498,11 +498,11 @@ export default function App() {
             <div className="md:col-span-5 space-y-2">
               <div className="flex items-center gap-2.5">
                 <img
-                  src="./assets/aistudio/logo_icon_ampel_45a82445.png"
+                  src="./assets/aistudio/Logo_Warga_Ampel_APK1_f311ff60.png"
                   alt=""
                   aria-hidden="true"
                   referrerPolicy="no-referrer"
-                  className="w-7 h-7 object-contain shrink-0"
+                  className="w-9 h-9 object-cover object-center rounded-lg bg-white shrink-0"
                 />
                 <p className="font-display font-bold text-base text-[#0F2942]">
                   {beranda?.footer?.namaKantor || 'Balai Kelurahan Ampel'}

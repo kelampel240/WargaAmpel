@@ -169,12 +169,12 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="min-h-[44px] inline-flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 cursor-pointer"
             >
               <img
-                src="./assets/aistudio/logo_icon_ampel_45a82445.png"
+                src="./assets/aistudio/Logo_Warga_Ampel_APK1_f311ff60.png"
                 alt=""
                 aria-hidden="true"
                 referrerPolicy="no-referrer"
-                className={`object-contain shrink-0 transition-all duration-200 ${
-                  isScrolled ? 'w-6 h-6' : 'w-7 h-7'
+                className={`object-cover object-center rounded-lg bg-white shrink-0 transition-all duration-200 ${
+                  isScrolled ? 'w-7 h-7' : 'w-8 h-8'
                 }`}
               />
               <span className="font-display font-extrabold tracking-tight text-[#0F2942] text-base truncate max-w-[180px]">
@@ -288,11 +288,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="px-5 pb-3 border-b border-slate-100 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src="./assets/aistudio/logo_icon_ampel_45a82445.png"
+                    src="./assets/aistudio/Logo_Warga_Ampel_APK1_f311ff60.png"
                     alt=""
                     aria-hidden="true"
                     referrerPolicy="no-referrer"
-                    className="w-7 h-7 object-contain"
+                    className="w-8 h-8 object-cover object-center rounded-lg bg-white shrink-0"
                   />
                   <div>
                     <p className="font-display font-bold text-base text-[#0F2942]">WARGA AMPEL</p>
@@ -430,12 +430,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             <img
-              src="./assets/aistudio/logo_icon_ampel_45a82445.png"
+              src="./assets/aistudio/Logo_Warga_Ampel_APK1_f311ff60.png"
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
-              className={`object-contain shrink-0 transition-all duration-300 ${
-                isScrolled ? 'w-6 h-6' : 'w-8 h-8'
+              className={`object-cover object-center rounded-lg bg-white shrink-0 transition-all duration-300 ${
+                isScrolled ? 'w-7 h-7' : 'w-9 h-9'
               }`}
             />
             <span>WARGA AMPEL</span>
