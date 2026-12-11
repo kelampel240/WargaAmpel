@@ -461,36 +461,45 @@ export default function App() {
 
         {/* 7. FOOTER KONTAK KANTOR KELURAHAN & JAM LAYANAN */}
         <footer
-          className={`no-print bg-white border-t border-slate-200 py-8 ${
-            route === 'cek-gakin' && !wizardState.open ? '' : 'mt-12'
+          className={`no-print bg-white border-t border-slate-200/80 py-10 ${
+            route === 'cek-gakin' && !wizardState.open ? '' : 'mt-14'
           }`}
         >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-12 gap-6 text-sm text-slate-600">
-            <div className="md:col-span-5 space-y-1.5">
-              <p className="font-display font-bold text-base text-[#0F2942]">
-                {beranda?.footer?.namaKantor || 'Balai Kelurahan Ampel'}
-              </p>
-              <p className="text-slate-600 flex items-start gap-2">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-12 gap-8 text-sm text-slate-600">
+            <div className="md:col-span-5 space-y-2">
+              <div className="flex items-center gap-2.5">
+                <img
+                  src="./assets/aistudio/logo_icon_ampel_45a82445.png"
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  className="w-7 h-7 object-contain shrink-0"
+                />
+                <p className="font-display font-bold text-base text-[#0F2942]">
+                  {beranda?.footer?.namaKantor || 'Balai Kelurahan Ampel'}
+                </p>
+              </div>
+              <p className="text-slate-600 flex items-start gap-2 leading-relaxed">
                 <MapPin className="w-4 h-4 text-[#0B6E4F] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   {beranda?.footer?.alamat || 'Jl. Raya Kelurahan Ampel No. 01, Kecamatan Wuluhan, Kabupaten Jember'}
                 </span>
               </p>
             </div>
-            <div className="md:col-span-4 space-y-1.5">
+            <div className="md:col-span-4 space-y-2">
               <p className="font-semibold text-[#0F2942] flex items-center gap-2">
                 <Clock className="w-4 h-4 text-[#0B6E4F] shrink-0" aria-hidden="true" />
                 <span>Jam Layanan Kantor</span>
               </p>
-              <p className="text-slate-700">
+              <p className="text-slate-600 leading-relaxed">
                 {beranda?.footer?.jamLayanan || 'Senin–Jumat, 08.00–14.30 WIB (Portal online aktif 24 jam)'}
               </p>
             </div>
-            <div className="md:col-span-3 space-y-1.5">
+            <div className="md:col-span-3 space-y-2">
               <p className="font-semibold text-[#0F2942]">Kontak Pelayanan</p>
               <p className="flex items-center gap-2">
                 <Phone className="w-4 h-4 text-[#0B6E4F] shrink-0" aria-hidden="true" />
-                <span>{beranda?.footer?.telepon || '(0336) 621-104 / 0811-0000-0003'}</span>
+                <span className="tabular-nums">{beranda?.footer?.telepon || '(0336) 621-104 / 0811-0000-0003'}</span>
               </p>
               <p className="flex items-center gap-2">
                 <Mail className="w-4 h-4 text-[#0B6E4F] shrink-0" aria-hidden="true" />
@@ -498,16 +507,16 @@ export default function App() {
               </p>
             </div>
           </div>
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 mt-6 pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+          <div className="max-w-7xl mx-auto px-4 sm:px-8 mt-8 pt-6 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
             <p>WARGA AMPEL — Sistem Informasi Pelayanan &amp; Kegiatan Warga Kelurahan Ampel</p>
-            <div className="flex flex-wrap items-center gap-4">
-              <button type="button" onClick={() => handleNavigate('services')} className="hover:text-[#0B6E4F] cursor-pointer">
+            <div className="flex flex-wrap items-center gap-5">
+              <button type="button" onClick={() => handleNavigate('services')} className="hover:text-[#0B6E4F] transition-colors cursor-pointer">
                 Layanan
               </button>
-              <button type="button" onClick={() => handleNavigate('track')} className="hover:text-[#0B6E4F] cursor-pointer">
+              <button type="button" onClick={() => handleNavigate('track')} className="hover:text-[#0B6E4F] transition-colors cursor-pointer">
                 Cek Laporan
               </button>
-              <button type="button" onClick={() => handleNavigate('struktur')} className="hover:text-[#0B6E4F] cursor-pointer">
+              <button type="button" onClick={() => handleNavigate('struktur')} className="hover:text-[#0B6E4F] transition-colors cursor-pointer">
                 Struktur Organisasi
               </button>
             </div>
