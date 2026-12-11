@@ -18,8 +18,14 @@ export const WORKSPACE_SCOPES = [
 
 export const DRIVE_SCOPES = WORKSPACE_SCOPES;
 
-const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-const auth = getAuth(app);
+let cachedAuth: ReturnType<typeof getAuth> | null = null;
+
+function getFirebaseAuth(): ReturnType<typeof getAuth> {
+  if (cachedAuth) return cachedAuth;
+  const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+  cachedAuth = getAuth(app);
+  return cachedAuth;
+}
 
 const provider = new GoogleAuthProvider();
 for (const scope of WORKSPACE_SCOPES) {
@@ -49,24 +55,31 @@ export function initGoogleDriveAuth(
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ): () => void {
-  return onAuthStateChanged(auth, (user: User | null) => {
-    if (user) {
-      if (cachedAccessToken) {
-        if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
-      } else if (!isSigningIn) {
+  try {
+    const auth = getFirebaseAuth();
+    return onAuthStateChanged(auth, (user: User | null) => {
+      if (user) {
+        if (cachedAccessToken) {
+          if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
+        } else if (!isSigningIn) {
+          cachedAccessToken = null;
+          if (onAuthFailure) onAuthFailure();
+        }
+      } else {
         cachedAccessToken = null;
         if (onAuthFailure) onAuthFailure();
       }
-    } else {
-      cachedAccessToken = null;
-      if (onAuthFailure) onAuthFailure();
-    }
-  });
+    });
+  } catch {
+    if (onAuthFailure) onAuthFailure();
+    return () => {};
+  }
 }
 
 export async function googleSignIn(): Promise<{ user: User; accessToken: string }> {
   try {
     isSigningIn = true;
+    const auth = getFirebaseAuth();
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
@@ -105,5 +118,9 @@ export function clearCachedAccessToken(): void {
 
 export async function logoutGoogleDrive(): Promise<void> {
   cachedAccessToken = null;
-  await auth.signOut();
+  try {
+    await getFirebaseAuth().signOut();
+  } catch {
+    // ignore if firebase auth wasn't initialized
+  }
 }

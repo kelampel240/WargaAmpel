@@ -461,7 +461,7 @@ export default function App() {
 
         {/* 7. FOOTER KONTAK KANTOR KELURAHAN & JAM LAYANAN */}
         <footer
-          className={`no-print bg-white border-t border-slate-200/80 py-10 ${
+          className={`no-print bg-white border-t border-slate-200/80 pt-10 pb-24 ${
             route === 'cek-gakin' && !wizardState.open ? '' : 'mt-14'
           }`}
         >
