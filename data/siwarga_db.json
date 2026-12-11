@@ -1005,6 +1005,11 @@
       "KUNCI": "FOOTER_JAM_LAYANAN",
       "NILAI": "Senin–Jumat, 08.00–14.30 WIB (Portal online aktif 24 jam)",
       "KETERANGAN": "Jam layanan kantor kelurahan pada Footer Beranda"
+    },
+    {
+      "KUNCI": "BIDANG_PELAPORAN",
+      "NILAI": "[\"Seksi Pemerintahan dan Pelayanan Publik\",\"Seksi Kesejahteraan Rakyat dan Perekonomian\",\"Seksi Ketentraman, Ketertiban dan Pembangunan\",\"Sekretaris Kelurahan\"]",
+      "KETERANGAN": "Daftar pilihan seksi / bidang pelaporan warga (dikelola oleh Super Admin)"
     }
   ],
   "LOG_AKTIVITAS": [
