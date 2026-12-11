@@ -15,7 +15,9 @@ import {
   SIKELUARGAMISKIN_URL,
 } from '../shared/sikeluargamiskin';
 
-export const CekKeluargaMiskinView: React.FC = () => {
+export const CekKeluargaMiskinView: React.FC<{ isAndroid?: boolean }> = ({
+  isAndroid = false,
+}) => {
   const initialCached = readClientSkmCache();
   const [proxyHtml, setProxyHtml] = useState<string>(initialCached);
   const [loading, setLoading] = useState<boolean>(!initialCached);
@@ -132,7 +134,11 @@ export const CekKeluargaMiskinView: React.FC = () => {
   return (
     <main className="w-full">
       {loading ? (
-        <div className="w-full h-[calc(100vh-4rem)] min-h-[640px] flex flex-col items-center justify-center gap-3 p-6 text-slate-600 bg-slate-50">
+        <div
+          className={`w-full flex flex-col items-center justify-center gap-3 p-6 text-slate-600 bg-slate-50 ${
+            isAndroid ? 'h-[calc(100vh-7.5rem)] min-h-[520px]' : 'h-[calc(100vh-4rem)] min-h-[640px]'
+          }`}
+        >
           <Loader2 className="w-8 h-8 text-[#0B6E4F] animate-spin" aria-hidden="true" />
           <p className="text-sm sm:text-base font-medium">
             Memuat sikeluargamiskin.surabaya.go.id...
@@ -145,10 +151,16 @@ export const CekKeluargaMiskinView: React.FC = () => {
           title="Sistem Informasi Keluarga Miskin (sikeluargamiskin.surabaya.go.id)"
           sandbox="allow-scripts allow-forms allow-popups"
           referrerPolicy="no-referrer"
-          className="w-full h-[calc(100vh-4rem)] min-h-[680px] border-0 bg-white block"
+          className={`w-full border-0 bg-white block ${
+            isAndroid ? 'h-[calc(100vh-7.5rem)] min-h-[520px]' : 'h-[calc(100vh-4rem)] min-h-[680px]'
+          }`}
         />
       ) : (
-        <div className="p-6 sm:p-10 space-y-6 bg-slate-50 min-h-[calc(100vh-4rem)]">
+        <div
+          className={`p-5 sm:p-10 space-y-6 bg-slate-50 ${
+            isAndroid ? 'min-h-[calc(100vh-7.5rem)] pb-24' : 'min-h-[calc(100vh-4rem)]'
+          }`}
+        >
             <div className="max-w-xl mx-auto bg-white border border-slate-200 rounded-2xl p-6 space-y-5">
               <div>
                 <h2 className="font-display text-xl font-bold text-[#0F2942]">

@@ -21,6 +21,7 @@ import { AdminDashboard, SidebarModule } from './components/AdminDashboard';
 import { OrgPublicPortal } from './components/OrgPublicPortal';
 import { CekKeluargaMiskinView } from './components/CekKeluargaMiskinView';
 import { prefetchSikeluargamiskinHtml } from './lib/sikeluargamiskinCache';
+import { useDeviceMode } from './lib/deviceMode';
 
 class AppErrorBoundary extends Component<
   { children: ReactNode },
@@ -64,6 +65,7 @@ class AppErrorBoundary extends Component<
 }
 
 export default function App() {
+  const { isAndroid } = useDeviceMode();
   const initialUser = getStoredUser();
   const initialParsed = parseHashToState(typeof window !== 'undefined' ? window.location.hash : '');
 
@@ -364,6 +366,7 @@ export default function App() {
           user={user}
           onOpenAuth={() => setShowAuthModal(true)}
           onLogout={handleLogout}
+          isAndroid={isAndroid}
         />
 
         <div className="flex-1">
@@ -389,7 +392,7 @@ export default function App() {
           ) : route === 'struktur' ? (
             <OrgPublicPortal />
           ) : route === 'cek-gakin' ? (
-            <CekKeluargaMiskinView />
+            <CekKeluargaMiskinView isAndroid={isAndroid} />
           ) : route === 'citizen-dashboard' && user ? (
             <CitizenDashboard
               user={user}
@@ -419,6 +422,7 @@ export default function App() {
               loading={publicLoading}
               loadError={publicError}
               onRetry={loadPublicData}
+              isAndroid={isAndroid}
               activeSection={
                 route === 'services'
                   ? 'services'
@@ -461,9 +465,9 @@ export default function App() {
 
         {/* 7. FOOTER KONTAK KANTOR KELURAHAN & JAM LAYANAN */}
         <footer
-          className={`no-print bg-white border-t border-slate-200/80 pt-10 pb-24 ${
-            route === 'cek-gakin' && !wizardState.open ? '' : 'mt-14'
-          }`}
+          className={`no-print bg-white border-t border-slate-200/80 pt-10 ${
+            isAndroid ? 'pb-28' : 'pb-24'
+          } ${route === 'cek-gakin' && !wizardState.open ? '' : 'mt-14'}`}
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-12 gap-8 text-sm text-slate-600">
             <div className="md:col-span-5 space-y-2">

@@ -73,6 +73,7 @@ interface CitizenHomeProps {
   preferredServiceGroup?: ServiceGroup | 'ALL';
   selectedServiceId?: string | null;
   onSelectServiceForForms?: (svc: ServiceWithForm | null) => void;
+  isAndroid?: boolean;
 }
 
 const BerandaImageFrame: React.FC<{
@@ -129,6 +130,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
   preferredServiceGroup = 'ALL',
   selectedServiceId,
   onSelectServiceForForms,
+  isAndroid = false,
 }) => {
   const [selectedGroup, setSelectedGroup] = useState<ServiceGroup | 'ALL'>(preferredServiceGroup);
   const [localSelectedServiceId, setLocalSelectedServiceId] = useState<string | null>(null);
@@ -479,6 +481,537 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
     const el = document.getElementById('program-kelurahan');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  const lightboxModal =
+    activeLightboxItem && lightboxIndex !== null ? (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Foto kegiatan: ${activeLightboxItem.JUDUL}`}
+        className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4"
+        onClick={() => setLightboxIndex(null)}
+      >
+        <div
+          className="relative max-w-4xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
+            <div>
+              <h3 className="font-display font-bold text-base sm:text-lg text-[#0F2942]">
+                {activeLightboxItem.JUDUL}
+              </h3>
+              <p className="text-xs text-slate-500 tabular-nums">
+                {formatTanggalIndo(activeLightboxItem.TANGGAL)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLightboxIndex(null)}
+              aria-label="Tutup perbesaran foto"
+              className="min-w-[44px] min-h-[44px] p-2 rounded-lg text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="relative bg-slate-950 flex items-center justify-center max-h-[70vh] overflow-hidden">
+            <BerandaImageFrame
+              src={resolveBerandaImageUrl(activeLightboxItem.FOTO_URL, kerjaBaktiFallbackImg)}
+              alt={activeLightboxItem.JUDUL}
+              fallbackTitle={activeLightboxItem.JUDUL}
+              className="w-full h-[55vh]"
+              imgClassName="max-h-[70vh] w-auto object-contain"
+            />
+            {galeriList.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  aria-label="Foto sebelumnya"
+                  onClick={() =>
+                    setLightboxIndex((lightboxIndex - 1 + galeriList.length) % galeriList.length)
+                  }
+                  className="absolute left-3 min-w-[44px] min-h-[44px] p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Foto berikutnya"
+                  onClick={() => setLightboxIndex((lightboxIndex + 1) % galeriList.length)}
+                  className="absolute right-3 min-w-[44px] min-h-[44px] p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </div>
+
+          {activeLightboxItem.KETERANGAN && (
+            <div className="px-5 py-4 text-sm text-slate-700 bg-slate-50">
+              {activeLightboxItem.KETERANGAN}
+            </div>
+          )}
+        </div>
+      </div>
+    ) : null;
+
+  // --------------------------------------------------------------------------
+  // VERSI ANDROID MOBILE APP FEED
+  // --------------------------------------------------------------------------
+  if (isAndroid) {
+    return (
+      <main className="max-w-lg mx-auto px-4 pt-3 pb-6 space-y-6">
+        {loadError && (
+          <div
+            role="alert"
+            className="p-3.5 bg-rose-50 border border-rose-300 rounded-2xl flex items-center justify-between gap-3"
+          >
+            <p className="text-xs font-medium text-rose-900">{loadError}</p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="min-h-[40px] px-3 py-1.5 bg-rose-700 text-white text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+              >
+                Muat Ulang
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* 1. COMPACT APP HERO CARD */}
+        <section aria-labelledby="android-hero-heading">
+          {isLoadingHome ? (
+            <div className="h-[340px] rounded-3xl bg-slate-200 animate-pulse border border-slate-200" />
+          ) : (
+            <div className="bg-white border border-slate-200/90 rounded-3xl overflow-hidden shadow-[0_12px_30px_-18px_rgba(15,41,66,0.22)]">
+              <div className="relative aspect-[16/9] bg-[#0F2942]">
+                <BerandaImageFrame
+                  src={heroImgSrc}
+                  alt="Suasana Balai Kelurahan Ampel dan kegiatan masyarakat"
+                  fallbackTitle={heroTitle}
+                  className="w-full h-full"
+                  imgClassName="w-full h-full object-cover"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 bg-gradient-to-t from-[#0F2942]/80 via-[#0F2942]/20 to-transparent"
+                />
+                <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+                  <p className="text-[11px] font-semibold text-emerald-200">
+                    Portal Resmi Warga · Kelurahan Ampel
+                  </p>
+                  <h1
+                    id="android-hero-heading"
+                    className="mt-0.5 font-display text-2xl font-extrabold tracking-tight leading-tight"
+                  >
+                    {heroTitle}
+                  </h1>
+                </div>
+              </div>
+
+              <div className="p-4 space-y-4">
+                <p className="text-sm text-slate-600 leading-relaxed line-clamp-3">
+                  {heroSambutan}
+                </p>
+
+                <div className="grid grid-cols-1 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onGoAllServices) {
+                        onGoAllServices();
+                      } else {
+                        const el = document.getElementById('layanan-warga');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }
+                    }}
+                    className="w-full h-12 px-5 bg-[#0B6E4F] active:bg-[#08553d] text-white text-sm font-semibold rounded-2xl inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  >
+                    <span>Layanan Kelurahan</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={scrollToProgram}
+                    className="w-full min-h-[44px] px-4 bg-slate-100 active:bg-slate-200 text-[#0F2942] text-sm font-semibold rounded-2xl inline-flex items-center justify-center cursor-pointer transition-colors"
+                  >
+                    <span>Lihat Program Kelurahan</span>
+                  </button>
+                </div>
+
+                <p className="pt-2 border-t border-slate-100 text-xs text-slate-500 leading-snug tabular-nums">
+                  {beranda?.footer?.namaKantor || 'Balai Kelurahan Ampel'} ·{' '}
+                  {beranda?.footer?.jamLayanan || 'Senin–Jumat, 08.00–14.30 WIB'}
+                </p>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 2. AKSI CEPAT WARGA (2x2 TOUCH GRID) */}
+        <section id="layanan-warga" aria-labelledby="android-layanan-heading" className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="android-layanan-heading" className="font-display text-lg font-bold text-[#0F2942]">
+              Aksi Cepat Warga
+            </h2>
+            {onGoAllServices && (
+              <button
+                type="button"
+                onClick={() => onGoAllServices('ALL')}
+                className="min-h-[44px] px-2 inline-flex items-center gap-1 text-xs font-semibold text-[#0B6E4F] cursor-pointer"
+              >
+                <span>Semua ({safeServices.length})</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => onStartWizard('pengaduan')}
+              className="min-h-[104px] p-4 bg-white border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0B6E4F] border border-emerald-200/70 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-display text-sm font-bold text-[#0F2942]">Pengaduan</h3>
+                <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                  Lapor jalan, lampu, atau sampah
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onStartWizard('bantuan')}
+              className="min-h-[104px] p-4 bg-white border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0F2942] border border-sky-200/70 flex items-center justify-center">
+                <HandHeart className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-display text-sm font-bold text-[#0F2942]">Bantuan</h3>
+                <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                  Ajukan bansos &amp; pendampingan
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onGoAllServices ? onGoAllServices('C. Administrasi') : onStartWizard('administrasi')
+              }
+              className="min-h-[104px] p-4 bg-white border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0B6E4F] border border-emerald-200/70 flex items-center justify-center">
+                <FileText className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-display text-sm font-bold text-[#0F2942]">Surat</h3>
+                <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                  Syarat surat &amp; layanan KLAMPID
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={onGoTrack}
+              className="min-h-[104px] p-4 bg-white border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+            >
+              <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0F2942] border border-sky-200/70 flex items-center justify-center">
+                <SearchCheck className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h3 className="font-display text-sm font-bold text-[#0F2942]">Lacak Status</h3>
+                <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                  Cek progres dengan tiket Anda
+                </p>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        {/* 3. PROGRAM KELURAHAN (HORIZONTAL SWIPEABLE CAROUSEL) */}
+        <section id="program-kelurahan" aria-labelledby="android-program-heading" className="space-y-3 scroll-mt-20">
+          <div className="space-y-2.5">
+            <h2 id="android-program-heading" className="font-display text-lg font-bold text-[#0F2942]">
+              Program Kelurahan
+            </h2>
+            <div
+              role="tablist"
+              aria-label="Filter status program"
+              className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-4 px-4"
+            >
+              {(['SEMUA', 'Akan Datang', 'Berjalan', 'Selesai'] as const).map((statusTab) => {
+                const active = programFilter === statusTab;
+                return (
+                  <button
+                    key={statusTab}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setProgramFilter(statusTab)}
+                    className={`min-h-[40px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#0F2942] text-white border-[#0F2942]'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {statusTab === 'SEMUA' ? 'Semua' : statusTab}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {isLoadingHome ? (
+            <div className="flex gap-3.5 overflow-x-auto -mx-4 px-4 pb-2">
+              {Array.from({ length: 2 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="w-[78vw] max-w-[300px] shrink-0 h-60 rounded-2xl bg-slate-200 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : filteredPrograms.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 text-center">
+              <p className="font-display font-bold text-sm text-[#0F2942]">
+                Belum ada program pada kategori ini
+              </p>
+            </div>
+          ) : (
+            <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 pb-2">
+              {filteredPrograms.map((prog) => {
+                const StatusIcon =
+                  prog.STATUS === 'Selesai'
+                    ? CheckCircle2
+                    : prog.STATUS === 'Berjalan'
+                    ? PlayCircle
+                    : Clock;
+                const statusTone =
+                  prog.STATUS === 'Selesai'
+                    ? 'text-[#0B6E4F]'
+                    : prog.STATUS === 'Berjalan'
+                    ? 'text-sky-800'
+                    : 'text-amber-800';
+                const fallbackImg =
+                  prog.STATUS === 'Berjalan'
+                    ? kerjaBaktiFallbackImg
+                    : prog.STATUS === 'Selesai'
+                    ? umkmFallbackImg
+                    : posyanduFallbackImg;
+                return (
+                  <article
+                    key={prog.ID_PROGRAM}
+                    className="w-[78vw] max-w-[300px] shrink-0 snap-start bg-white border border-slate-200/90 rounded-2xl overflow-hidden flex flex-col"
+                  >
+                    <div className="aspect-[16/9] bg-slate-100 overflow-hidden">
+                      <BerandaImageFrame
+                        src={resolveBerandaImageUrl(prog.FOTO_URL, fallbackImg)}
+                        alt={prog.JUDUL}
+                        fallbackTitle={prog.JUDUL}
+                        className="w-full h-full"
+                        imgClassName="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="p-4 flex-1 flex flex-col">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                        <span className={`inline-flex items-center gap-1 ${statusTone}`}>
+                          <StatusIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{prog.STATUS}</span>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="tabular-nums">{formatTanggalIndo(prog.TANGGAL)}</span>
+                      </div>
+                      <h3 className="mt-1.5 font-display text-base font-bold text-[#0F2942] leading-snug line-clamp-2">
+                        {prog.JUDUL}
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-600 leading-relaxed line-clamp-2">
+                        {prog.RINGKASAN}
+                      </p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* 4. GALERI KEGIATAN (HORIZONTAL SWIPEABLE CAROUSEL) */}
+        <section id="galeri-kegiatan" aria-labelledby="android-galeri-heading" className="space-y-3">
+          <div>
+            <h2 id="android-galeri-heading" className="font-display text-lg font-bold text-[#0F2942]">
+              Galeri Kegiatan
+            </h2>
+            <p className="text-xs text-slate-500">Geser ke samping · ketuk foto untuk memperbesar</p>
+          </div>
+
+          {isLoadingHome ? (
+            <div className="flex gap-3 overflow-x-auto -mx-4 px-4 pb-2">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="w-[70vw] max-w-[260px] shrink-0 aspect-[4/3] bg-slate-200 rounded-2xl animate-pulse"
+                />
+              ))}
+            </div>
+          ) : galeriList.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 text-center text-xs text-slate-600">
+              Galeri kegiatan belum memiliki foto.
+            </div>
+          ) : (
+            <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory -mx-4 px-4 pb-2">
+              {galeriList.map((item, idx) => (
+                <button
+                  key={item.ID_GALERI}
+                  type="button"
+                  onClick={() => setLightboxIndex(idx)}
+                  className="w-[70vw] max-w-[260px] shrink-0 snap-start relative aspect-[4/3] rounded-2xl overflow-hidden border border-slate-200/90 bg-slate-100 text-left cursor-pointer active:scale-[0.98] transition-transform"
+                >
+                  <BerandaImageFrame
+                    src={resolveBerandaImageUrl(item.FOTO_URL, kerjaBaktiFallbackImg)}
+                    alt={item.JUDUL}
+                    fallbackTitle={item.JUDUL}
+                    className="w-full h-full"
+                    imgClassName="w-full h-full object-cover"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-transparent"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 p-3 text-white">
+                    <p className="text-xs font-semibold line-clamp-1">{item.JUDUL}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-200 tabular-nums">
+                      {formatTanggalIndo(item.TANGGAL)}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 5. PENGUMUMAN TERBARU (COMPACT TAP-LIST ROWS) */}
+        <section
+          aria-labelledby="android-pengumuman-heading"
+          className="bg-white border border-slate-200/90 rounded-3xl p-4 space-y-3"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/70 text-[#0B6E4F] flex items-center justify-center shrink-0">
+              <Megaphone className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <h2 id="android-pengumuman-heading" className="font-display text-lg font-bold text-[#0F2942]">
+              Pengumuman Terbaru
+            </h2>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {isLoadingHome ? (
+              Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="py-3 space-y-1.5 animate-pulse">
+                  <div className="h-3 w-28 bg-slate-200 rounded" />
+                  <div className="h-4 w-4/5 bg-slate-200 rounded" />
+                </div>
+              ))
+            ) : topAnnouncements.length === 0 ? (
+              <p className="text-xs text-slate-500 py-3">Belum ada pengumuman aktif saat ini.</p>
+            ) : (
+              topAnnouncements.slice(0, 3).map((item) => (
+                <div key={item.ID_PENGUMUMAN} className="py-3 first:pt-1 last:pb-1">
+                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                    <span className="font-semibold text-[#0B6E4F]">{item.KATEGORI}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">{formatTanggalIndo(item.TANGGAL_TERBIT)}</span>
+                  </div>
+                  <h3 className="mt-1 font-display text-sm font-bold text-slate-900 leading-snug">
+                    {item.JUDUL}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                    {item.RINGKASAN}
+                  </p>
+                </div>
+              ))
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onGoAllAnnouncements}
+            className="w-full min-h-[44px] px-4 rounded-2xl bg-slate-100 active:bg-slate-200 text-[#0F2942] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <span>Lihat Semua Pengumuman</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </section>
+
+        {/* 6. STRUKTUR ORGANISASI & STATISTIK RINGKAS */}
+        {onGoStruktur && (
+          <button
+            type="button"
+            onClick={onGoStruktur}
+            className="w-full min-h-[68px] p-4 bg-[#0F2942] text-white rounded-2xl flex items-center justify-between gap-3 text-left active:scale-[0.99] transition-transform cursor-pointer"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/10 text-emerald-300 flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-display text-sm font-bold truncate">
+                  Struktur Organisasi Kelurahan
+                </p>
+                <p className="text-xs text-slate-300 truncate">
+                  Pemerintah Kelurahan, PKK, LPMK, RW/RT &amp; Kader
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-emerald-300 shrink-0" aria-hidden="true" />
+          </button>
+        )}
+
+        <section
+          aria-labelledby="android-statistik-heading"
+          className="bg-gradient-to-br from-[#0F2942] via-[#10384E] to-[#0B6E4F] text-white rounded-3xl p-4 space-y-3"
+        >
+          <h2 id="android-statistik-heading" className="font-display text-sm font-bold text-emerald-100">
+            Ringkasan Kinerja Kelurahan
+          </h2>
+          <div className="grid grid-cols-3 divide-x divide-white/15 text-center">
+            <div className="px-1">
+              <p className="font-display text-2xl font-extrabold tabular-nums">
+                {isLoadingHome ? '–' : beranda?.stats?.programBerjalan ?? 0}
+              </p>
+              <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
+                Program Berjalan
+              </p>
+            </div>
+            <div className="px-1">
+              <p className="font-display text-2xl font-extrabold tabular-nums">
+                {isLoadingHome ? '–' : beranda?.stats?.pengaduanSelesaiBulanIni ?? 0}
+              </p>
+              <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
+                Aduan Selesai
+              </p>
+            </div>
+            <div className="px-1">
+              <p className="font-display text-2xl font-extrabold tabular-nums">
+                {isLoadingHome ? '–' : beranda?.stats?.totalProgram ?? 0}
+              </p>
+              <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
+                Total Program
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {lightboxModal}
+      </main>
+    );
+  }
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-14 sm:space-y-16">
@@ -984,78 +1517,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
         </div>
       </section>
 
-      {/* LIGHTBOX MODAL GALERI */}
-      {activeLightboxItem && lightboxIndex !== null && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Foto kegiatan: ${activeLightboxItem.JUDUL}`}
-          className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4"
-          onClick={() => setLightboxIndex(null)}
-        >
-          <div
-            className="relative max-w-4xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
-              <div>
-                <h3 className="font-display font-bold text-base sm:text-lg text-[#0F2942]">
-                  {activeLightboxItem.JUDUL}
-                </h3>
-                <p className="text-xs text-slate-500 tabular-nums">
-                  {formatTanggalIndo(activeLightboxItem.TANGGAL)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLightboxIndex(null)}
-                aria-label="Tutup perbesaran foto"
-                className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="relative bg-slate-950 flex items-center justify-center max-h-[70vh] overflow-hidden">
-              <BerandaImageFrame
-                src={resolveBerandaImageUrl(activeLightboxItem.FOTO_URL, kerjaBaktiFallbackImg)}
-                alt={activeLightboxItem.JUDUL}
-                fallbackTitle={activeLightboxItem.JUDUL}
-                className="w-full h-[55vh]"
-                imgClassName="max-h-[70vh] w-auto object-contain"
-              />
-              {galeriList.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Foto sebelumnya"
-                    onClick={() =>
-                      setLightboxIndex((lightboxIndex - 1 + galeriList.length) % galeriList.length)
-                    }
-                    className="absolute left-3 p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white cursor-pointer"
-                  >
-                    <ChevronLeft className="w-5 h-5" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Foto berikutnya"
-                    onClick={() => setLightboxIndex((lightboxIndex + 1) % galeriList.length)}
-                    className="absolute right-3 p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white cursor-pointer"
-                  >
-                    <ChevronRight className="w-5 h-5" aria-hidden="true" />
-                  </button>
-                </>
-              )}
-            </div>
-
-            {activeLightboxItem.KETERANGAN && (
-              <div className="px-5 py-4 text-sm text-slate-700 bg-slate-50">
-                {activeLightboxItem.KETERANGAN}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {lightboxModal}
     </main>
   );
 };
