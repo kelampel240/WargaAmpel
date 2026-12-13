@@ -9,7 +9,13 @@ import {
   SearchCheck,
   Send,
 } from 'lucide-react';
-import { DEFAULT_KELURAHAN_SECTIONS, PublicUserSession, ServiceWithForm } from '../shared/types';
+import {
+  DEFAULT_KELURAHAN_SECTION_ITEMS,
+  KelurahanSectionItem,
+  PublicUserSession,
+  ServiceWithForm,
+} from '../shared/types';
+import { normalizeKelurahanSectionItems } from '../shared/siwargaLogic';
 import { normalizeIndonesianPhone } from '../shared/orgLogic';
 import { apiFetch, readFileAsBase64 } from '../lib/api';
 import { WizardEntryMode } from './CitizenHome';
@@ -18,6 +24,7 @@ interface ReportWizardProps {
   mode: WizardEntryMode;
   services: ServiceWithForm[];
   reportSections?: string[];
+  reportSectionItems?: KelurahanSectionItem[];
   preselectedService?: ServiceWithForm;
   user: PublicUserSession | null;
   onCancel: () => void;
@@ -29,6 +36,7 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
   mode,
   services,
   reportSections,
+  reportSectionItems,
   preselectedService,
   user,
   onCancel,
@@ -39,12 +47,18 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
     mode === 'administrasi' || preselectedService?.KATEGORI_GRUP === 'C. Administrasi';
   const isGeneral = mode === 'tidak-tahu';
   const useSectionOnly = mode === 'pengaduan' && !preselectedService;
+  const sectionItemChoices = useMemo<KelurahanSectionItem[]>(() => {
+    if (Array.isArray(reportSectionItems) && reportSectionItems.length > 0) {
+      return normalizeKelurahanSectionItems(reportSectionItems);
+    }
+    if (Array.isArray(reportSections) && reportSections.length > 0) {
+      return normalizeKelurahanSectionItems(reportSections);
+    }
+    return DEFAULT_KELURAHAN_SECTION_ITEMS;
+  }, [reportSectionItems, reportSections]);
   const sectionChoices = useMemo(
-    () =>
-      Array.isArray(reportSections) && reportSections.length > 0
-        ? reportSections
-        : DEFAULT_KELURAHAN_SECTIONS,
-    [reportSections]
+    () => sectionItemChoices.map((item) => item.nama),
+    [sectionItemChoices]
   );
 
   const groupServices = useMemo(() => {
@@ -472,20 +486,31 @@ export const ReportWizard: React.FC<ReportWizardProps> = ({
 
             {useSectionOnly ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {sectionChoices.map((bidang) => {
-                  const active = masalahUtama === bidang;
+                {sectionItemChoices.map((item) => {
+                  const active = masalahUtama === item.nama;
                   return (
                     <button
-                      key={bidang}
+                      key={item.nama}
                       type="button"
-                      onClick={() => setMasalahUtama(bidang)}
-                      className={`p-4 text-left rounded-xl border-2 text-base font-semibold transition-colors cursor-pointer ${
+                      onClick={() => setMasalahUtama(item.nama)}
+                      className={`p-4 text-left rounded-xl border-2 transition-colors flex flex-col justify-start items-start gap-1.5 cursor-pointer ${
                         active
                           ? 'border-[#0B6E4F] bg-emerald-50 text-[#0F2942]'
                           : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400'
                       }`}
                     >
-                      {bidang}
+                      <span className="text-base font-semibold leading-snug">
+                        {item.nama}
+                      </span>
+                      {item.keterangan && (
+                        <span
+                          className={`text-xs font-normal leading-relaxed ${
+                            active ? 'text-emerald-950/80' : 'text-slate-600'
+                          }`}
+                        >
+                          {item.keterangan}
+                        </span>
+                      )}
                     </button>
                   );
                 })}

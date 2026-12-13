@@ -8,6 +8,7 @@ import {
   maskKk,
   maskNik,
   sanitizeReportForCitizenTracking,
+  sortCitizenReportsNewestFirst,
   validateDynamicFormFields,
   validateEvidenceFile,
   validateFollowUpUpdate,
@@ -66,10 +67,10 @@ import {
   DRIVE_SUBFOLDERS,
   ensureDriveStructure,
   ensureTicketFolder,
-  extractReportSections,
+  extractReportSectionItems,
   getSettingValue,
   loadDatabase,
-  sanitizeReportSectionsList,
+  sanitizeReportSectionItemsList,
   saveDatabase,
   setSettingValue,
   ticketLock,
@@ -409,16 +410,22 @@ async function startServer() {
           ),
         };
       });
+    const reportSectionItems = extractReportSectionItems(db.PENGATURAN);
     return res.json({
       services: active,
       groups: SERVICE_GROUPS,
-      reportSections: extractReportSections(db.PENGATURAN),
+      reportSections: reportSectionItems.map((item) => item.nama),
+      reportSectionItems,
     });
   });
 
   app.get('/api/public/report-sections', (_req, res) => {
     const db = loadDatabase();
-    return res.json({ sections: extractReportSections(db.PENGATURAN) });
+    const sectionItems = extractReportSectionItems(db.PENGATURAN);
+    return res.json({
+      sections: sectionItems.map((item) => item.nama),
+      sectionItems,
+    });
   });
 
   app.get('/api/public/announcements', (_req, res) => {
@@ -813,12 +820,14 @@ async function startServer() {
     const db = loadDatabase();
     const uid = req.sessionUser!.idUser;
     const userPhone = normalizeIndonesianPhone(req.sessionUser?.noHp || '');
-    const myReports = db.LAPORAN.filter(
-      (r) =>
-        r.ID_USER_PELAPOR === uid ||
-        (req.sessionUser?.idWarga && r.ID_WARGA === req.sessionUser.idWarga) ||
-        (Boolean(userPhone) && normalizeIndonesianPhone(r.NO_HP_PELAPOR) === userPhone)
-    ).map((r) => sanitizeReportForCitizenTracking(r, db.TINDAK_LANJUT, db.BUKTI_DOKUMEN));
+    const myReports = sortCitizenReportsNewestFirst(
+      db.LAPORAN.filter(
+        (r) =>
+          r.ID_USER_PELAPOR === uid ||
+          (req.sessionUser?.idWarga && r.ID_WARGA === req.sessionUser.idWarga) ||
+          (Boolean(userPhone) && normalizeIndonesianPhone(r.NO_HP_PELAPOR) === userPhone)
+      ).map((r) => sanitizeReportForCitizenTracking(r, db.TINDAK_LANJUT, db.BUKTI_DOKUMEN))
+    );
 
     const notifications = db.NOTIFIKASI.filter(
       (n) => n.TARGET_USER_ID === uid || n.TARGET_ROLE === 'ALL'
@@ -1877,39 +1886,36 @@ async function startServer() {
 
   app.get('/api/admin/report-sections', requireAuth(STAFF_ROLES), (_req, res) => {
     const db = loadDatabase();
-    return res.json({ sections: extractReportSections(db.PENGATURAN) });
+    const sectionItems = extractReportSectionItems(db.PENGATURAN);
+    return res.json({
+      sections: sectionItems.map((item) => item.nama),
+      sectionItems,
+    });
   });
 
   app.put('/api/admin/report-sections', requireAuth(['SUPER_ADMIN']), (req: AuthedRequest, res) => {
-    const rawSections = req.body?.sections;
-    if (!Array.isArray(rawSections)) {
+    const rawItems = Array.isArray(req.body?.sectionItems) ? req.body.sectionItems : req.body?.sections;
+    if (!Array.isArray(rawItems)) {
       return res.status(400).json({ error: 'Daftar bidang / seksi tidak valid.' });
     }
-    const cleaned: string[] = [];
-    const seen = new Set<string>();
-    for (const item of rawSections) {
-      const text = String(item ?? '').trim();
-      if (!text) continue;
-      const key = text.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      cleaned.push(text);
-    }
-    if (cleaned.length === 0) {
+    const db = loadDatabase();
+    const existingItems = extractReportSectionItems(db.PENGATURAN);
+    const sanitizedItems = sanitizeReportSectionItemsList(rawItems, existingItems);
+    if (sanitizedItems.length === 0) {
       return res.status(400).json({ error: 'Minimal harus ada 1 pilihan seksi / bidang pelaporan.' });
     }
-    const db = loadDatabase();
-    const sanitized = sanitizeReportSectionsList(cleaned);
-    setSettingValue(db, 'BIDANG_PELAPORAN', JSON.stringify(sanitized));
+    const sectionNames = sanitizedItems.map((item) => item.nama);
+    setSettingValue(db, 'BIDANG_PELAPORAN', JSON.stringify(sectionNames));
+    setSettingValue(db, 'BIDANG_PELAPORAN_DETAIL', JSON.stringify(sanitizedItems));
     appendActivityLog(
       db,
       { idUser: req.sessionUser!.idUser, nama: req.sessionUser!.namaLengkap, role: req.sessionUser!.role },
       'UPDATE_REPORT_SECTIONS',
       'BIDANG_PELAPORAN',
-      `Memperbarui ${sanitized.length} pilihan seksi / bidang pelaporan warga.`
+      `Memperbarui ${sanitizedItems.length} pilihan seksi / bidang pelaporan warga.`
     );
     saveDatabase(db);
-    return res.json({ ok: true, sections: sanitized });
+    return res.json({ ok: true, sections: sectionNames, sectionItems: sanitizedItems });
   });
 
   app.post('/api/admin/test-gas', requireAuth(['SUPER_ADMIN']), async (req, res) => {

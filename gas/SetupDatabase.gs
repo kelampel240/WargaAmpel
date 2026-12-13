@@ -154,6 +154,12 @@ function setupDatabase() {
     shPengaturan.appendRow(['FOOTER_EMAIL', 'pelayanan@ampel.kelurahan.id', 'Email resmi pelayanan pada Footer Beranda']);
     shPengaturan.appendRow(['FOOTER_JAM_LAYANAN', 'Senin–Jumat, 08.00–14.30 WIB (Portal online aktif 24 jam)', 'Jam layanan kantor kelurahan pada Footer Beranda']);
     shPengaturan.appendRow(['BIDANG_PELAPORAN', JSON.stringify(['Seksi Pemerintahan dan Pelayanan Publik', 'Seksi Kesejahteraan Rakyat dan Perekonomian', 'Seksi Ketentraman, Ketertiban dan Pembangunan', 'Sekretaris Kelurahan']), 'Daftar pilihan seksi / bidang pelaporan warga']);
+    shPengaturan.appendRow(['BIDANG_PELAPORAN_DETAIL', JSON.stringify([
+      { nama: 'Seksi Pemerintahan dan Pelayanan Publik', keterangan: 'Contoh : Syarat izin nikah, pindah masuk, surat waris, dan lainnya.' },
+      { nama: 'Seksi Kesejahteraan Rakyat dan Perekonomian', keterangan: 'Contoh : usulan keluarga miskin, cek bpjs kesehatan, pengajuan bantuan alat kesehatan, bantuan modal usaha, dan lainnya.' },
+      { nama: 'Seksi Ketentraman, Ketertiban dan Pembangunan', keterangan: 'Contoh : pengajuan rutilahu, adanya jalan berlubang, dan lainnya.' },
+      { nama: 'Sekretaris Kelurahan', keterangan: 'Contoh : pengecekan surat tanah, pengajuan sidang waris, dan lainnya.' }
+    ]), 'Daftar seksi / bidang pelaporan beserta kalimat penjelas']);
   }
 
   // Seed Semua Akun Bawaan (Super Admin, Kades, Operator, Petugas, dan Contoh Warga)

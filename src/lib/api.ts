@@ -1,10 +1,17 @@
-import { DEFAULT_KELURAHAN_SECTIONS, PublicUserSession, ReportStatus } from '../shared/types';
+import {
+  DEFAULT_KELURAHAN_SECTION_ITEMS,
+  KelurahanSectionItem,
+  PublicUserSession,
+  ReportStatus,
+} from '../shared/types';
+import { normalizeKelurahanSectionItems } from '../shared/siwargaLogic';
 import { isValidGasWebAppUrl, mapRestToGasCall } from './gasBridge';
 
 const TOKEN_STORAGE_KEY = 'siwarga_auth_token';
 const USER_STORAGE_KEY = 'siwarga_auth_user';
 const GAS_URL_STORAGE_KEY = 'warga_ampel_gas_url';
 const REPORT_SECTIONS_CACHE_KEY = 'siwarga_report_sections_cache';
+const REPORT_SECTION_ITEMS_CACHE_KEY = 'siwarga_report_section_items_cache';
 
 export const DEFAULT_GAS_WEB_APP_URL =
   'https://script.google.com/macros/s/AKfycbynL1cGsXjMkFrOuJBRq97Dgd8N3zhNV2iG3jtTD9JOB1xbIugOMcptY-2aJbVbnWajoQ/exec';
@@ -222,46 +229,77 @@ function extractFooterFromSettings(settingsArr: unknown): {
   };
 }
 
-function readCachedReportSections(): string[] {
+function readCachedReportSectionItems(): KelurahanSectionItem[] {
   try {
+    const rawItems = localStorage.getItem(REPORT_SECTION_ITEMS_CACHE_KEY);
+    if (rawItems) {
+      const parsedItems = JSON.parse(rawItems);
+      if (Array.isArray(parsedItems) && parsedItems.length > 0) {
+        return normalizeKelurahanSectionItems(parsedItems);
+      }
+    }
     const raw = localStorage.getItem(REPORT_SECTIONS_CACHE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map((x) => String(x || '').trim()).filter(Boolean);
+        return normalizeKelurahanSectionItems(parsed);
       }
     }
   } catch {
     // ignore
   }
-  return [...DEFAULT_KELURAHAN_SECTIONS];
+  return DEFAULT_KELURAHAN_SECTION_ITEMS.map((item) => ({ ...item }));
 }
 
-function writeCachedReportSections(sections: string[]): void {
+function writeCachedReportSectionItems(items: KelurahanSectionItem[]): void {
   try {
-    if (Array.isArray(sections) && sections.length > 0) {
-      localStorage.setItem(REPORT_SECTIONS_CACHE_KEY, JSON.stringify(sections));
+    if (Array.isArray(items) && items.length > 0) {
+      localStorage.setItem(REPORT_SECTION_ITEMS_CACHE_KEY, JSON.stringify(items));
+      localStorage.setItem(
+        REPORT_SECTIONS_CACHE_KEY,
+        JSON.stringify(items.map((item) => item.nama))
+      );
     }
   } catch {
     // ignore
   }
 }
 
-function extractReportSectionsFromSettingsArr(settingsArr: unknown): string[] | null {
+function extractReportSectionItemsFromSettingsArr(settingsArr: unknown): KelurahanSectionItem[] | null {
   if (!Array.isArray(settingsArr)) return null;
+  let parsedSections: unknown = null;
+  let parsedDetails: unknown = null;
+
   for (const row of settingsArr) {
-    if (row && typeof row === 'object' && 'KUNCI' in row && (row as { KUNCI: unknown }).KUNCI === 'BIDANG_PELAPORAN') {
-      const rawVal = String((row as { NILAI?: unknown }).NILAI || '');
+    if (!row || typeof row !== 'object' || !('KUNCI' in row)) continue;
+    const key = (row as { KUNCI: unknown }).KUNCI;
+    const rawVal = String((row as { NILAI?: unknown }).NILAI || '');
+    if (key === 'BIDANG_PELAPORAN') {
       try {
         const parsed = JSON.parse(rawVal);
-        if (Array.isArray(parsed)) {
-          const cleaned = parsed.map((x) => String(x || '').trim()).filter(Boolean);
-          if (cleaned.length > 0) return cleaned;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          parsedSections = parsed;
+        }
+      } catch {
+        // ignore invalid json
+      }
+    } else if (key === 'BIDANG_PELAPORAN_DETAIL') {
+      try {
+        const parsed = JSON.parse(rawVal);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          parsedDetails = parsed;
         }
       } catch {
         // ignore invalid json
       }
     }
+  }
+
+  if (Array.isArray(parsedDetails) && parsedDetails.length > 0 && !parsedSections) {
+    return normalizeKelurahanSectionItems(parsedDetails);
+  }
+  if (Array.isArray(parsedSections) && parsedSections.length > 0) {
+    return normalizeKelurahanSectionItems(parsedSections, parsedDetails);
   }
   return null;
 }
@@ -363,19 +401,31 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
           if (spec.token) {
             const fb = await executeGasAction(targetUrl, 'getSettings', {}, spec.token, false);
             if (fb.ok && !fb.data.error) {
-              const fromSettings = extractReportSectionsFromSettingsArr(fb.data.settings);
-              const resolved = fromSettings || readCachedReportSections();
-              writeCachedReportSections(resolved);
-              return { sections: resolved } as unknown as T;
+              const fromSettings = extractReportSectionItemsFromSettingsArr(fb.data.settings);
+              const resolvedItems = fromSettings || readCachedReportSectionItems();
+              writeCachedReportSectionItems(resolvedItems);
+              return {
+                sections: resolvedItems.map((it) => it.nama),
+                sectionItems: resolvedItems,
+              } as unknown as T;
             }
           }
-          return { sections: readCachedReportSections() } as unknown as T;
+          const cachedItems = readCachedReportSectionItems();
+          return {
+            sections: cachedItems.map((it) => it.nama),
+            sectionItems: cachedItems,
+          } as unknown as T;
         }
 
         if (spec.action === 'saveReportSections') {
-          const sections = Array.isArray(parsedBody.sections)
-            ? parsedBody.sections.map((x) => String(x || '').trim()).filter(Boolean)
-            : [];
+          const rawInput = Array.isArray(parsedBody.sectionItems)
+            ? parsedBody.sectionItems
+            : parsedBody.sections;
+          const sanitizedItems = normalizeKelurahanSectionItems(
+            rawInput,
+            readCachedReportSectionItems()
+          );
+          const sections = sanitizedItems.map((it) => it.nama);
           const fb = await executeGasAction(
             targetUrl,
             'saveSettings',
@@ -385,6 +435,10 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
                   KUNCI: 'BIDANG_PELAPORAN',
                   NILAI: JSON.stringify(sections),
                 },
+                {
+                  KUNCI: 'BIDANG_PELAPORAN_DETAIL',
+                  NILAI: JSON.stringify(sanitizedItems),
+                },
               ],
             },
             spec.token || '',
@@ -393,8 +447,13 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
           if (!fb.ok || fb.data.error) {
             throw new Error(String(fb.data.error || errMsg));
           }
-          writeCachedReportSections(sections);
-          return { ok: true, sections, savedViaFallback: true } as unknown as T;
+          writeCachedReportSectionItems(sanitizedItems);
+          return {
+            ok: true,
+            sections,
+            sectionItems: sanitizedItems,
+            savedViaFallback: true,
+          } as unknown as T;
         }
 
         if (spec.action === 'importServicesBatch') {
@@ -447,19 +506,35 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
       return { ok: true, status, preview: rawText.slice(0, 300) } as unknown as T;
     }
     if (spec.action === 'getPublicServices') {
-      if (Array.isArray(data.reportSections) && data.reportSections.length > 0) {
-        const cleaned = data.reportSections.map((x) => String(x || '').trim()).filter(Boolean);
-        writeCachedReportSections(cleaned);
-        data.reportSections = cleaned;
+      if (Array.isArray(data.reportSectionItems) && data.reportSectionItems.length > 0) {
+        const normalized = normalizeKelurahanSectionItems(data.reportSectionItems);
+        writeCachedReportSectionItems(normalized);
+        data.reportSectionItems = normalized;
+        data.reportSections = normalized.map((it) => it.nama);
+      } else if (Array.isArray(data.reportSections) && data.reportSections.length > 0) {
+        const cached = readCachedReportSectionItems();
+        const normalized = normalizeKelurahanSectionItems(data.reportSections, cached);
+        writeCachedReportSectionItems(normalized);
+        data.reportSectionItems = normalized;
+        data.reportSections = normalized.map((it) => it.nama);
       } else {
-        data.reportSections = readCachedReportSections();
+        const cached = readCachedReportSectionItems();
+        data.reportSectionItems = cached;
+        data.reportSections = cached.map((it) => it.nama);
       }
     }
     if (spec.action === 'getReportSections' || spec.action === 'saveReportSections') {
-      if (Array.isArray(data.sections) && data.sections.length > 0) {
-        const cleaned = data.sections.map((x) => String(x || '').trim()).filter(Boolean);
-        writeCachedReportSections(cleaned);
-        data.sections = cleaned;
+      if (Array.isArray(data.sectionItems) && data.sectionItems.length > 0) {
+        const normalized = normalizeKelurahanSectionItems(data.sectionItems);
+        writeCachedReportSectionItems(normalized);
+        data.sectionItems = normalized;
+        data.sections = normalized.map((it) => it.nama);
+      } else if (Array.isArray(data.sections) && data.sections.length > 0) {
+        const cached = readCachedReportSectionItems();
+        const normalized = normalizeKelurahanSectionItems(data.sections, cached);
+        writeCachedReportSectionItems(normalized);
+        data.sectionItems = normalized;
+        data.sections = normalized.map((it) => it.nama);
       }
     }
     if (spec.action === 'saveFollowUp' && parsedBody.evidenceUpload && typeof parsedBody.evidenceUpload === 'object' && !data.evidence) {

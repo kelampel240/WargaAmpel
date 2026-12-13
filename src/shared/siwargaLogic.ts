@@ -1,7 +1,9 @@
 import {
   AdminDashboardStats,
   CitizenTrackingResponse,
+  DEFAULT_KELURAHAN_SECTION_ITEMS,
   EvidenceType,
+  KelurahanSectionItem,
   REPORT_STATUSES,
   ReportStatus,
   SheetBuktiDokumen,
@@ -218,6 +220,108 @@ export function sanitizeReportForCitizenTracking(
       previewUrl: `/api/evidence/${encodeURIComponent(b.ID_BUKTI)}?ticket=${encodeURIComponent(report.ID_LAPORAN)}`,
     })),
   };
+}
+
+export function sortCitizenReportsNewestFirst<
+  T extends { tanggalLaporan?: string; idLaporan?: string }
+>(reports: T[]): T[] {
+  return [...reports].sort((a, b) => {
+    const tA = a.tanggalLaporan ? Date.parse(String(a.tanggalLaporan)) : NaN;
+    const tB = b.tanggalLaporan ? Date.parse(String(b.tanggalLaporan)) : NaN;
+    const validA = Number.isFinite(tA);
+    const validB = Number.isFinite(tB);
+
+    if (validA && validB && tB !== tA) {
+      return tB - tA;
+    }
+    if (validB && !validA) return 1;
+    if (validA && !validB) return -1;
+
+    const strCompare = String(b.tanggalLaporan || '').localeCompare(String(a.tanggalLaporan || ''));
+    if (strCompare !== 0) return strCompare;
+    return String(b.idLaporan || '').localeCompare(String(a.idLaporan || ''));
+  });
+}
+
+function normalizeSectionLookupKey(name: string): string {
+  return name.trim().toLowerCase().replace(/ketenteraman/g, 'ketentraman');
+}
+
+export function getDefaultKelurahanSectionDescription(nama: string): string {
+  const targetKey = normalizeSectionLookupKey(nama);
+  const found = DEFAULT_KELURAHAN_SECTION_ITEMS.find(
+    (item) => normalizeSectionLookupKey(item.nama) === targetKey
+  );
+  return found ? found.keterangan : '';
+}
+
+export function normalizeKelurahanSectionItems(
+  rawList: unknown,
+  rawDetails?: unknown
+): KelurahanSectionItem[] {
+  const detailMap = new Map<string, string>();
+  if (Array.isArray(rawDetails)) {
+    for (const entry of rawDetails) {
+      if (entry && typeof entry === 'object' && 'nama' in entry) {
+        const nama = String((entry as { nama?: unknown }).nama ?? '').trim();
+        if (!nama) continue;
+        const keterangan = String((entry as { keterangan?: unknown }).keterangan ?? '').trim();
+        detailMap.set(normalizeSectionLookupKey(nama), keterangan);
+      }
+    }
+  } else if (rawDetails && typeof rawDetails === 'object') {
+    for (const [key, val] of Object.entries(rawDetails as Record<string, unknown>)) {
+      const cleanedKey = normalizeSectionLookupKey(key);
+      if (cleanedKey) {
+        detailMap.set(cleanedKey, String(val ?? '').trim());
+      }
+    }
+  }
+
+  if (!Array.isArray(rawList)) {
+    return DEFAULT_KELURAHAN_SECTION_ITEMS.map((item) => ({ ...item }));
+  }
+
+  const seen = new Set<string>();
+  const cleaned: KelurahanSectionItem[] = [];
+
+  for (const item of rawList) {
+    let nama = '';
+    let hasExplicitDesc = false;
+    let explicitDesc = '';
+
+    if (typeof item === 'string') {
+      nama = item.trim();
+    } else if (item && typeof item === 'object') {
+      const obj = item as Record<string, unknown>;
+      nama = String(obj.nama ?? obj.title ?? obj.label ?? '').trim();
+      if ('keterangan' in obj || 'description' in obj) {
+        hasExplicitDesc = true;
+        explicitDesc = String(obj.keterangan ?? obj.description ?? '').trim();
+      }
+    }
+
+    if (!nama) continue;
+    const dedupeKey = nama.toLowerCase();
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const detailKey = normalizeSectionLookupKey(nama);
+    let keterangan = '';
+    if (hasExplicitDesc) {
+      keterangan = explicitDesc;
+    } else if (detailMap.has(detailKey)) {
+      keterangan = detailMap.get(detailKey) || '';
+    } else {
+      keterangan = getDefaultKelurahanSectionDescription(nama);
+    }
+
+    cleaned.push({ nama, keterangan });
+  }
+
+  return cleaned.length > 0
+    ? cleaned
+    : DEFAULT_KELURAHAN_SECTION_ITEMS.map((item) => ({ ...item }));
 }
 
 export function computeDashboardStats(

@@ -22,12 +22,28 @@ var CONFIG = {
 var DINAS_PROPOSAL_MESSAGE =
   'Usulan telah disampaikan kepada dinas terkait. Saat ini pemerintah kelurahan sedang menunggu tindak lanjut.';
 
-var DEFAULT_KELURAHAN_SECTIONS_ = [
-  'Seksi Pemerintahan dan Pelayanan Publik',
-  'Seksi Kesejahteraan Rakyat dan Perekonomian',
-  'Seksi Ketentraman, Ketertiban dan Pembangunan',
-  'Sekretaris Kelurahan'
+var DEFAULT_KELURAHAN_SECTION_ITEMS_ = [
+  {
+    nama: 'Seksi Pemerintahan dan Pelayanan Publik',
+    keterangan: 'Contoh : Syarat izin nikah, pindah masuk, surat waris, dan lainnya.'
+  },
+  {
+    nama: 'Seksi Kesejahteraan Rakyat dan Perekonomian',
+    keterangan: 'Contoh : usulan keluarga miskin, cek bpjs kesehatan, pengajuan bantuan alat kesehatan, bantuan modal usaha, dan lainnya.'
+  },
+  {
+    nama: 'Seksi Ketentraman, Ketertiban dan Pembangunan',
+    keterangan: 'Contoh : pengajuan rutilahu, adanya jalan berlubang, dan lainnya.'
+  },
+  {
+    nama: 'Sekretaris Kelurahan',
+    keterangan: 'Contoh : pengecekan surat tanah, pengajuan sidang waris, dan lainnya.'
+  }
 ];
+
+var DEFAULT_KELURAHAN_SECTIONS_ = DEFAULT_KELURAHAN_SECTION_ITEMS_.map(function(item) {
+  return item.nama;
+});
 
 // --- ROUTING ENTRYPOINTS ---
 function doGet(e) {
@@ -48,7 +64,12 @@ function doGet(e) {
     });
   }
   if (action === 'getActiveServices' || action === 'getPublicServices') {
-    return jsonResponse({ services: getActiveServices(), reportSections: getReportSectionsList_() });
+    var pubItems = getReportSectionItemsList_();
+    return jsonResponse({
+      services: getActiveServices(),
+      reportSections: pubItems.map(function(it) { return it.nama; }),
+      reportSectionItems: pubItems
+    });
   }
   if (action === 'getReportSections') {
     return jsonResponse(getReportSections());
@@ -111,7 +132,12 @@ function doPost(e) {
         return jsonResponse({ ok: true, service: 'WARGA_AMPEL_GAS', desa: CONFIG.NAMA_DESA });
       case 'getPublicServices':
       case 'getActiveServices':
-        return jsonResponse({ services: getActiveServices(), reportSections: getReportSectionsList_() });
+        var postPubItems = getReportSectionItemsList_();
+        return jsonResponse({
+          services: getActiveServices(),
+          reportSections: postPubItems.map(function(it) { return it.nama; }),
+          reportSectionItems: postPubItems
+        });
       case 'getReportSections':
         return jsonResponse(getReportSections());
       case 'saveReportSections':
@@ -1232,7 +1258,15 @@ function getCitizenDashboard(token) {
         (actorHp && normalizePhoneRead_(r.NO_HP_PELAPOR) === actorHp)
       );
     })
-    .map(function(r) { return buildCitizenTrackingItem_(r, allFollowUps, allDocs); });
+    .map(function(r) { return buildCitizenTrackingItem_(r, allFollowUps, allDocs); })
+    .sort(function(a, b) {
+      var tA = a.tanggalLaporan ? new Date(a.tanggalLaporan).getTime() : NaN;
+      var tB = b.tanggalLaporan ? new Date(b.tanggalLaporan).getTime() : NaN;
+      if (!isNaN(tA) && !isNaN(tB) && tB !== tA) return tB - tA;
+      if (!isNaN(tB) && isNaN(tA)) return 1;
+      if (!isNaN(tA) && isNaN(tB)) return -1;
+      return String(b.idLaporan || '').localeCompare(String(a.idLaporan || ''));
+    });
   var notifications = sheetToObjects_('NOTIFIKASI').filter(function(n) {
     return n.TARGET_USER_ID === actor.ID_USER || n.TARGET_ROLE === 'ALL';
   });
@@ -2244,71 +2278,169 @@ function saveSettings(payload, token) {
   return { settings: sheetToObjects_('PENGATURAN') };
 }
 
-function sanitizeReportSectionsList_(rawList) {
-  if (!Array.isArray(rawList)) return DEFAULT_KELURAHAN_SECTIONS_.slice();
+function normalizeSectionKey_(name) {
+  return String(name || '').trim().toLowerCase().replace(/ketenteraman/g, 'ketentraman');
+}
+
+function getDefaultSectionDescription_(nama) {
+  var target = normalizeSectionKey_(nama);
+  for (var i = 0; i < DEFAULT_KELURAHAN_SECTION_ITEMS_.length; i++) {
+    if (normalizeSectionKey_(DEFAULT_KELURAHAN_SECTION_ITEMS_[i].nama) === target) {
+      return DEFAULT_KELURAHAN_SECTION_ITEMS_[i].keterangan;
+    }
+  }
+  return '';
+}
+
+function cloneDefaultSectionItems_() {
+  return DEFAULT_KELURAHAN_SECTION_ITEMS_.map(function(item) {
+    return { nama: item.nama, keterangan: item.keterangan };
+  });
+}
+
+function normalizeReportSectionItems_(rawList, rawDetails) {
+  var detailMap = {};
+  var hasDetailKey = {};
+  if (Array.isArray(rawDetails)) {
+    for (var d = 0; d < rawDetails.length; d++) {
+      var entry = rawDetails[d];
+      if (entry && typeof entry === 'object' && entry.nama) {
+        var dk = normalizeSectionKey_(entry.nama);
+        if (dk) {
+          detailMap[dk] = String(entry.keterangan || '').trim();
+          hasDetailKey[dk] = true;
+        }
+      }
+    }
+  } else if (rawDetails && typeof rawDetails === 'object') {
+    Object.keys(rawDetails).forEach(function(k) {
+      var dk = normalizeSectionKey_(k);
+      if (dk) {
+        detailMap[dk] = String(rawDetails[k] || '').trim();
+        hasDetailKey[dk] = true;
+      }
+    });
+  }
+
+  if (!Array.isArray(rawList)) return cloneDefaultSectionItems_();
   var seen = {};
   var cleaned = [];
   for (var i = 0; i < rawList.length; i++) {
-    var val = String(rawList[i] || '').trim();
-    if (!val) continue;
-    var key = val.toLowerCase();
-    if (seen[key]) continue;
-    seen[key] = true;
-    cleaned.push(val);
+    var item = rawList[i];
+    var nama = '';
+    var hasExplicitDesc = false;
+    var explicitDesc = '';
+    if (typeof item === 'string') {
+      nama = item.trim();
+    } else if (item && typeof item === 'object') {
+      nama = String(item.nama || item.title || item.label || '').trim();
+      if ('keterangan' in item || 'description' in item) {
+        hasExplicitDesc = true;
+        explicitDesc = String(item.keterangan !== undefined ? item.keterangan : (item.description || '')).trim();
+      }
+    }
+    if (!nama) continue;
+    var dedupeKey = nama.toLowerCase();
+    if (seen[dedupeKey]) continue;
+    seen[dedupeKey] = true;
+
+    var lookupKey = normalizeSectionKey_(nama);
+    var keterangan = '';
+    if (hasExplicitDesc) {
+      keterangan = explicitDesc;
+    } else if (hasDetailKey[lookupKey]) {
+      keterangan = detailMap[lookupKey];
+    } else {
+      keterangan = getDefaultSectionDescription_(nama);
+    }
+    cleaned.push({ nama: nama, keterangan: keterangan });
   }
-  return cleaned.length > 0 ? cleaned : DEFAULT_KELURAHAN_SECTIONS_.slice();
+  return cleaned.length > 0 ? cleaned : cloneDefaultSectionItems_();
+}
+
+function getReportSectionItemsList_() {
+  try {
+    var rows = sheetToObjects_('PENGATURAN');
+    var parsedSections = null;
+    var parsedDetails = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].KUNCI === 'BIDANG_PELAPORAN' && rows[i].NILAI) {
+        parsedSections = parseJsonSafe_(rows[i].NILAI, null);
+      } else if (rows[i].KUNCI === 'BIDANG_PELAPORAN_DETAIL' && rows[i].NILAI) {
+        parsedDetails = parseJsonSafe_(rows[i].NILAI, null);
+      }
+    }
+    if (Array.isArray(parsedDetails) && parsedDetails.length > 0 && !parsedSections) {
+      return normalizeReportSectionItems_(parsedDetails);
+    }
+    if (Array.isArray(parsedSections) && parsedSections.length > 0) {
+      return normalizeReportSectionItems_(parsedSections, parsedDetails);
+    }
+  } catch (ignore) {}
+  return cloneDefaultSectionItems_();
 }
 
 function getReportSectionsList_() {
-  try {
-    var rows = sheetToObjects_('PENGATURAN');
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].KUNCI === 'BIDANG_PELAPORAN' && rows[i].NILAI) {
-        var parsed = parseJsonSafe_(rows[i].NILAI, null);
-        return sanitizeReportSectionsList_(parsed);
-      }
-    }
-  } catch (ignore) {}
-  return DEFAULT_KELURAHAN_SECTIONS_.slice();
+  return getReportSectionItemsList_().map(function(item) {
+    return item.nama;
+  });
 }
 
 function getReportSections() {
-  return { sections: getReportSectionsList_() };
+  var items = getReportSectionItemsList_();
+  return {
+    sections: items.map(function(item) { return item.nama; }),
+    sectionItems: items
+  };
+}
+
+function upsertSettingRow_(sh, existingRows, kunci, nilai, keterangan) {
+  var matched = null;
+  for (var j = 0; j < existingRows.length; j++) {
+    if (existingRows[j].KUNCI === kunci) {
+      matched = existingRows[j];
+      break;
+    }
+  }
+  if (matched) {
+    sh.getRange(matched._rowIndex, 2).setValue(nilai);
+  } else {
+    sh.appendRow([kunci, nilai, keterangan || '']);
+  }
 }
 
 function saveReportSections(payload, token) {
   var actor = verifyTokenAndRole_(token, ['SUPER_ADMIN']);
-  var raw = payload && Array.isArray(payload.sections) ? payload.sections : [];
-  var cleaned = [];
-  var seen = {};
-  for (var i = 0; i < raw.length; i++) {
-    var val = String(raw[i] || '').trim();
-    if (!val) continue;
-    var key = val.toLowerCase();
-    if (seen[key]) continue;
-    seen[key] = true;
-    cleaned.push(val);
-  }
-  if (cleaned.length === 0) {
+  var raw = payload && Array.isArray(payload.sectionItems)
+    ? payload.sectionItems
+    : (payload && Array.isArray(payload.sections) ? payload.sections : []);
+  if (!Array.isArray(raw) || raw.length === 0) {
     throw new Error('Minimal harus ada 1 pilihan seksi / bidang pelaporan.');
   }
+  var existingItems = getReportSectionItemsList_();
+  var cleanedItems = normalizeReportSectionItems_(raw, existingItems);
+  if (cleanedItems.length === 0) {
+    throw new Error('Minimal harus ada 1 pilihan seksi / bidang pelaporan.');
+  }
+  var names = cleanedItems.map(function(item) { return item.nama; });
   var sh = getSheet_('PENGATURAN');
   var existing = sheetToObjects_('PENGATURAN');
-  var matched = null;
-  for (var j = 0; j < existing.length; j++) {
-    if (existing[j].KUNCI === 'BIDANG_PELAPORAN') {
-      matched = existing[j];
-      break;
-    }
-  }
-  var serialized = JSON.stringify(cleaned);
-  if (matched) {
-    sh.getRange(matched._rowIndex, 2).setValue(serialized);
-  } else {
-    sh.appendRow(['BIDANG_PELAPORAN', serialized, 'Daftar pilihan seksi / bidang pelaporan warga (Super Admin)']);
-  }
-  logActivity_(actor, 'UPDATE_REPORT_SECTIONS', 'BIDANG_PELAPORAN', 'Memperbarui ' + cleaned.length + ' pilihan seksi / bidang pelaporan.');
-  return { ok: true, sections: cleaned };
+  upsertSettingRow_(
+    sh,
+    existing,
+    'BIDANG_PELAPORAN',
+    JSON.stringify(names),
+    'Daftar pilihan seksi / bidang pelaporan warga (Super Admin)'
+  );
+  upsertSettingRow_(
+    sh,
+    sheetToObjects_('PENGATURAN'),
+    'BIDANG_PELAPORAN_DETAIL',
+    JSON.stringify(cleanedItems),
+    'Daftar seksi / bidang pelaporan beserta kalimat penjelas (Super Admin)'
+  );
+  logActivity_(actor, 'UPDATE_REPORT_SECTIONS', 'BIDANG_PELAPORAN', 'Memperbarui ' + cleanedItems.length + ' pilihan seksi / bidang pelaporan.');
+  return { ok: true, sections: names, sectionItems: cleanedItems };
 }
 
 function getLogs(token) {

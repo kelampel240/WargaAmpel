@@ -1010,6 +1010,11 @@
       "KUNCI": "BIDANG_PELAPORAN",
       "NILAI": "[\"Seksi Pemerintahan dan Pelayanan Publik\",\"Seksi Kesejahteraan Rakyat dan Perekonomian\",\"Seksi Ketentraman, Ketertiban dan Pembangunan\",\"Sekretaris Kelurahan\"]",
       "KETERANGAN": "Daftar pilihan seksi / bidang pelaporan warga (dikelola oleh Super Admin)"
+    },
+    {
+      "KUNCI": "BIDANG_PELAPORAN_DETAIL",
+      "NILAI": "[{\"nama\":\"Seksi Pemerintahan dan Pelayanan Publik\",\"keterangan\":\"Contoh : Syarat izin nikah, pindah masuk, surat waris, dan lainnya.\"},{\"nama\":\"Seksi Kesejahteraan Rakyat dan Perekonomian\",\"keterangan\":\"Contoh : usulan keluarga miskin, cek bpjs kesehatan, pengajuan bantuan alat kesehatan, bantuan modal usaha, dan lainnya.\"},{\"nama\":\"Seksi Ketentraman, Ketertiban dan Pembangunan\",\"keterangan\":\"Contoh : pengajuan rutilahu, adanya jalan berlubang, dan lainnya.\"},{\"nama\":\"Sekretaris Kelurahan\",\"keterangan\":\"Contoh : pengecekan surat tanah, pengajuan sidang waris, dan lainnya.\"}]",
+      "KETERANGAN": "Daftar seksi / bidang pelaporan warga beserta kalimat penjelas (Super Admin)"
     }
   ],
   "LOG_AKTIVITAS": [

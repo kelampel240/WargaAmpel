@@ -8,6 +8,7 @@ import {
   SheetPengumuman,
 } from '../shared/types';
 import { apiFetch, formatTanggalIndo, getStatusVisual } from '../lib/api';
+import { sortCitizenReportsNewestFirst } from '../shared/siwargaLogic';
 
 interface CitizenDashboardProps {
   user: PublicUserSession;
@@ -42,7 +43,7 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
         : Array.isArray(res?.reports)
         ? res.reports
         : [];
-      setMyReports(reports);
+      setMyReports(sortCitizenReportsNewestFirst(reports));
       setNotifications(Array.isArray(res?.notifications) ? res.notifications : []);
       setAnnouncements(Array.isArray(res?.announcements) ? res.announcements : []);
     } catch {
@@ -62,7 +63,7 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
           : Array.isArray(repRes?.reports)
           ? repRes.reports
           : [];
-        setMyReports(reports);
+        setMyReports(sortCitizenReportsNewestFirst(reports));
         setNotifications(Array.isArray(repRes?.notifications) ? repRes.notifications : []);
         setAnnouncements(Array.isArray(annRes?.announcements) ? annRes.announcements : []);
       } catch (fallbackErr) {

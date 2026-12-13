@@ -20,12 +20,34 @@ export const SERVICE_GROUPS = [
 
 export type ServiceGroup = (typeof SERVICE_GROUPS)[number];
 
-export const DEFAULT_KELURAHAN_SECTIONS: string[] = [
-  'Seksi Pemerintahan dan Pelayanan Publik',
-  'Seksi Kesejahteraan Rakyat dan Perekonomian',
-  'Seksi Ketentraman, Ketertiban dan Pembangunan',
-  'Sekretaris Kelurahan',
+export interface KelurahanSectionItem {
+  nama: string;
+  keterangan: string;
+}
+
+export const DEFAULT_KELURAHAN_SECTION_ITEMS: KelurahanSectionItem[] = [
+  {
+    nama: 'Seksi Pemerintahan dan Pelayanan Publik',
+    keterangan: 'Contoh : Syarat izin nikah, pindah masuk, surat waris, dan lainnya.',
+  },
+  {
+    nama: 'Seksi Kesejahteraan Rakyat dan Perekonomian',
+    keterangan:
+      'Contoh : usulan keluarga miskin, cek bpjs kesehatan, pengajuan bantuan alat kesehatan, bantuan modal usaha, dan lainnya.',
+  },
+  {
+    nama: 'Seksi Ketentraman, Ketertiban dan Pembangunan',
+    keterangan: 'Contoh : pengajuan rutilahu, adanya jalan berlubang, dan lainnya.',
+  },
+  {
+    nama: 'Sekretaris Kelurahan',
+    keterangan: 'Contoh : pengecekan surat tanah, pengajuan sidang waris, dan lainnya.',
+  },
 ];
+
+export const DEFAULT_KELURAHAN_SECTIONS: string[] = DEFAULT_KELURAHAN_SECTION_ITEMS.map(
+  (item) => item.nama
+);
 
 export const EVIDENCE_TYPES = [
   'Foto sebelum perbaikan',

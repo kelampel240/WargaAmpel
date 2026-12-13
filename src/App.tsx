@@ -1,7 +1,9 @@
 import { Component, ErrorInfo, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Clock, Loader2, Mail, MapPin, Phone } from 'lucide-react';
 import {
+  DEFAULT_KELURAHAN_SECTION_ITEMS,
   DEFAULT_KELURAHAN_SECTIONS,
+  KelurahanSectionItem,
   PublicBerandaResponse,
   PublicUserSession,
   ServiceGroup,
@@ -9,6 +11,7 @@ import {
   SheetContohFile,
   SheetPengumuman,
 } from './shared/types';
+import { normalizeKelurahanSectionItems } from './shared/siwargaLogic';
 import { apiFetch, clearAuth, getStoredToken, getStoredUser, persistAuth } from './lib/api';
 import { AppHashState, buildHashFromState, parseHashToState } from './lib/hashRouter';
 import { Navbar, PublicRoute } from './components/Navbar';
@@ -146,6 +149,9 @@ export default function App() {
 
   const [services, setServices] = useState<ServiceWithForm[]>([]);
   const [reportSections, setReportSections] = useState<string[]>(DEFAULT_KELURAHAN_SECTIONS);
+  const [reportSectionItems, setReportSectionItems] = useState<KelurahanSectionItem[]>(
+    DEFAULT_KELURAHAN_SECTION_ITEMS
+  );
   const [announcements, setAnnouncements] = useState<SheetPengumuman[]>([]);
   const [templateFiles, setTemplateFiles] = useState<SheetContohFile[]>([]);
   const [beranda, setBeranda] = useState<PublicBerandaResponse | null>(null);
@@ -215,18 +221,37 @@ export default function App() {
     setPublicError('');
     try {
       const [svcRes, annRes, berandaRes, filesRes] = await Promise.all([
-        apiFetch<{ services: ServiceWithForm[]; reportSections?: string[] }>('/api/public/services'),
+        apiFetch<{
+          services: ServiceWithForm[];
+          reportSections?: string[];
+          reportSectionItems?: KelurahanSectionItem[];
+        }>('/api/public/services'),
         apiFetch<{ announcements: SheetPengumuman[] }>('/api/public/announcements'),
         apiFetch<PublicBerandaResponse>('/api/public/beranda').catch(() => null),
         apiFetch<{ files: SheetContohFile[] }>('/api/public/template-files').catch(() => ({ files: [] })),
       ]);
       setServices(Array.isArray(svcRes?.services) ? svcRes.services : []);
-      if (Array.isArray(svcRes?.reportSections) && svcRes.reportSections.length > 0) {
-        setReportSections(svcRes.reportSections);
+      if (Array.isArray(svcRes?.reportSectionItems) && svcRes.reportSectionItems.length > 0) {
+        const normalized = normalizeKelurahanSectionItems(svcRes.reportSectionItems);
+        setReportSectionItems(normalized);
+        setReportSections(normalized.map((item) => item.nama));
+      } else if (Array.isArray(svcRes?.reportSections) && svcRes.reportSections.length > 0) {
+        const normalized = normalizeKelurahanSectionItems(svcRes.reportSections);
+        setReportSectionItems(normalized);
+        setReportSections(normalized.map((item) => item.nama));
       } else {
-        const secRes = await apiFetch<{ sections?: string[] }>('/api/public/report-sections').catch(() => null);
-        if (Array.isArray(secRes?.sections) && secRes.sections.length > 0) {
-          setReportSections(secRes.sections);
+        const secRes = await apiFetch<{
+          sections?: string[];
+          sectionItems?: KelurahanSectionItem[];
+        }>('/api/public/report-sections').catch(() => null);
+        if (Array.isArray(secRes?.sectionItems) && secRes.sectionItems.length > 0) {
+          const normalized = normalizeKelurahanSectionItems(secRes.sectionItems);
+          setReportSectionItems(normalized);
+          setReportSections(normalized.map((item) => item.nama));
+        } else if (Array.isArray(secRes?.sections) && secRes.sections.length > 0) {
+          const normalized = normalizeKelurahanSectionItems(secRes.sections);
+          setReportSectionItems(normalized);
+          setReportSections(normalized.map((item) => item.nama));
         }
       }
       setAnnouncements(Array.isArray(annRes?.announcements) ? annRes.announcements : []);
@@ -399,6 +424,7 @@ export default function App() {
                 mode={wizardState.mode}
                 services={services}
                 reportSections={reportSections}
+                reportSectionItems={reportSectionItems}
                 preselectedService={resolvedWizardPreselected}
                 user={user}
                 onCancel={handleWizardCancel}

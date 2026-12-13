@@ -7,13 +7,16 @@ import {
   formatTicketNumber,
   maskKk,
   maskNik,
+  normalizeKelurahanSectionItems,
   sanitizeReportForCitizenTracking,
+  sortCitizenReportsNewestFirst,
   validateDynamicFormFields,
   validateEvidenceFile,
   validateFollowUpUpdate,
   verifyCitizenTrackingAccess,
 } from './siwargaLogic';
 import {
+  DEFAULT_KELURAHAN_SECTION_ITEMS,
   SheetBuktiDokumen,
   SheetKonfigurasiForm,
   SheetLaporan,
@@ -280,4 +283,47 @@ test('computeDashboardStats and buildCsvExport compute accurate totals', () => {
   const csv = buildCsvExport(reports, []);
   assert.ok(csv.includes('SW-2026-000001'));
   assert.ok(csv.includes('SW-2026-000002'));
+});
+
+test('sortCitizenReportsNewestFirst places newest report dates at the top', () => {
+  const sorted = sortCitizenReportsNewestFirst([
+    { idLaporan: 'SW-2026-000011', tanggalLaporan: '2026-12-10T08:00:00.000Z' },
+    { idLaporan: 'SW-2026-000012', tanggalLaporan: '2026-12-12T08:00:00.000Z' },
+    { idLaporan: 'SW-2026-000010', tanggalLaporan: '2026-12-10T08:00:00.000Z' },
+  ]);
+  assert.deepEqual(
+    sorted.map((item) => item.idLaporan),
+    ['SW-2026-000012', 'SW-2026-000011', 'SW-2026-000010']
+  );
+});
+
+test('normalizeKelurahanSectionItems supplies default captions for legacy string lists and preserves Super Admin edits', () => {
+  const legacyStrings = [
+    'Seksi Pemerintahan dan Pelayanan Publik',
+    'Seksi Ketenteraman, Ketertiban dan Pembangunan',
+    'Seksi Baru',
+  ];
+  const fromLegacy = normalizeKelurahanSectionItems(legacyStrings);
+  assert.equal(fromLegacy.length, 3);
+  assert.equal(
+    fromLegacy[0].keterangan,
+    'Contoh : Syarat izin nikah, pindah masuk, surat waris, dan lainnya.'
+  );
+  assert.equal(
+    fromLegacy[1].keterangan,
+    'Contoh : pengajuan rutilahu, adanya jalan berlubang, dan lainnya.'
+  );
+  assert.equal(fromLegacy[2].keterangan, '');
+
+  const customEdited = normalizeKelurahanSectionItems([
+    { nama: 'Seksi Pemerintahan dan Pelayanan Publik', keterangan: 'Keterangan diubah admin' },
+    { nama: 'Sekretaris Kelurahan', keterangan: '' },
+    { nama: 'Seksi Pemerintahan dan Pelayanan Publik', keterangan: 'Duplikat diabaikan' },
+  ]);
+  assert.equal(customEdited.length, 2);
+  assert.equal(customEdited[0].keterangan, 'Keterangan diubah admin');
+  assert.equal(customEdited[1].keterangan, '');
+
+  const fallbackDefaults = normalizeKelurahanSectionItems(null);
+  assert.deepEqual(fallbackDefaults, DEFAULT_KELURAHAN_SECTION_ITEMS);
 });
