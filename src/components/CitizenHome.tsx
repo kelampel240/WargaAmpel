@@ -1,4 +1,7 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -31,6 +34,9 @@ import {
   SheetProgram,
 } from '../shared/types';
 import { formatTanggalIndo } from '../lib/api';
+import { VantaBackdrop } from './VantaBackdrop';
+
+gsap.registerPlugin(ScrollTrigger);
 
 const ServiceFormDownloadView = lazy(() =>
   import('./ServiceFormDownloadView').then((m) => ({ default: m.ServiceFormDownloadView }))
@@ -149,6 +155,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
   const [localSelectedServiceId, setLocalSelectedServiceId] = useState<string | null>(null);
   const [programFilter, setProgramFilter] = useState<ProgramStatus | 'SEMUA'>('SEMUA');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const homeScopeRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setLocalSelectedServiceId(null);
@@ -202,6 +209,108 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
     return safeAnnouncements.slice(0, 3);
   }, [beranda, safeAnnouncements]);
 
+  const isLoadingHome = (berandaLoading || loading) && !beranda;
+
+  useEffect(() => {
+    if (activeSection !== 'home' || isLoadingHome) return;
+    const scope = homeScopeRef.current;
+    if (!scope || typeof window === 'undefined') return;
+
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    const ctx = gsap.context(() => {
+      const heroEls = scope.querySelectorAll<HTMLElement>('[data-gsap="hero-card"]');
+      if (heroEls.length > 0) {
+        gsap.fromTo(
+          heroEls,
+          { y: 16, opacity: 0.2 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: 0.48,
+            stagger: 0.08,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+          }
+        );
+      }
+
+      const foldThreshold = window.innerHeight * 0.92;
+      const revealBlocks = Array.from(
+        scope.querySelectorAll<HTMLElement>('[data-gsap="reveal-block"]')
+      ).filter((el) => el.getBoundingClientRect().top > foldThreshold);
+
+      if (revealBlocks.length > 0) {
+        gsap.set(revealBlocks, { y: 22, opacity: 0 });
+        ScrollTrigger.batch(revealBlocks, {
+          start: 'top 90%',
+          once: true,
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              y: 0,
+              opacity: 1,
+              duration: 0.52,
+              stagger: 0.08,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
+              overwrite: true,
+            });
+          },
+        });
+      }
+
+      const staggerCards = Array.from(
+        scope.querySelectorAll<HTMLElement>('[data-gsap="stagger-card"]')
+      ).filter((el) => el.getBoundingClientRect().top > foldThreshold);
+
+      if (staggerCards.length > 0) {
+        gsap.set(staggerCards, { y: 18, opacity: 0 });
+        ScrollTrigger.batch(staggerCards, {
+          start: 'top 92%',
+          once: true,
+          onEnter: (batch) => {
+            gsap.to(batch, {
+              y: 0,
+              opacity: 1,
+              duration: 0.45,
+              stagger: 0.055,
+              ease: 'power2.out',
+              clearProps: 'transform,opacity',
+              overwrite: true,
+            });
+          },
+        });
+      }
+
+      const statCounters = scope.querySelectorAll<HTMLElement>('[data-gsap-count]');
+      statCounters.forEach((el) => {
+        const target = Number(el.dataset.gsapCount || 0);
+        if (!Number.isFinite(target) || target <= 0) return;
+        const counterObj = { val: 0 };
+        gsap.to(counterObj, {
+          val: target,
+          duration: 0.85,
+          ease: 'power2.out',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top 94%',
+            once: true,
+          },
+          onUpdate: () => {
+            el.textContent = String(Math.round(counterObj.val));
+          },
+        });
+      });
+
+      ScrollTrigger.refresh();
+    }, scope);
+
+    return () => ctx.revert();
+  }, [activeSection, isAndroid, isLoadingHome, beranda?.stats?.programBerjalan, beranda?.stats?.pengaduanSelesaiBulanIni, beranda?.stats?.totalProgram]);
+
   useEffect(() => {
     if (lightboxIndex === null) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -251,32 +360,46 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           <button
             type="button"
             onClick={() => setSelectedGroup('ALL')}
-            className={`px-4 py-2.5 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`relative px-4 py-2.5 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               selectedGroup === 'ALL'
-                ? 'bg-[#0F2942] text-white border-[#0F2942]'
-                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                ? 'text-white border-[#0F2942]'
+                : 'bg-white/90 text-slate-700 border-slate-300 hover:bg-slate-100'
             }`}
           >
-            Semua Layanan ({services.length})
+            {selectedGroup === 'ALL' && (
+              <motion.span
+                layoutId="services-filter-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className="absolute inset-0 rounded-lg bg-[#0F2942]"
+              />
+            )}
+            <span className="relative z-10">Semua Layanan ({services.length})</span>
           </button>
           {groups.map((grp) => (
             <button
               key={grp}
               type="button"
               onClick={() => setSelectedGroup(grp)}
-              className={`px-4 py-2.5 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`relative px-4 py-2.5 text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedGroup === grp
-                  ? 'bg-[#0B6E4F] text-white border-[#0B6E4F]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  ? 'text-white border-[#0B6E4F]'
+                  : 'bg-white/90 text-slate-700 border-slate-300 hover:bg-slate-100'
               }`}
             >
-              {grp}
+              {selectedGroup === grp && (
+                <motion.span
+                  layoutId="services-filter-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className="absolute inset-0 rounded-lg bg-[#0B6E4F]"
+                />
+              )}
+              <span className="relative z-10">{grp}</span>
             </button>
           ))}
         </div>
 
         {selectedGroup === 'C. Administrasi' && (
-          <div className="mb-6 bg-emerald-50/80 border border-emerald-200 rounded-xl p-4 sm:p-5 flex items-start gap-3.5">
+          <div className="mb-6 bg-emerald-50/90 backdrop-blur-sm border border-emerald-200 rounded-xl p-4 sm:p-5 flex items-start gap-3.5">
             <Building2 className="w-5 h-5 text-[#0B6E4F] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-display text-base font-bold text-[#0F2942]">
@@ -301,9 +424,10 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
               'Kelurahan Ampel'
             );
             return (
-              <div
+              <motion.div
                 key={svc.ID_LAYANAN}
-                className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-4 hover:border-[#0B6E4F] transition-colors"
+                whileHover={{ y: -3, transition: { type: 'spring', stiffness: 360, damping: 24 } }}
+                className="bg-white/92 backdrop-blur-sm border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-4 hover:border-[#0B6E4F] transition-colors"
               >
                 <div>
                   <p className="text-sm font-medium text-slate-500">
@@ -326,7 +450,8 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                     </p>
                   )}
                 </div>
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
                   type="button"
                   onClick={() => selectService(svc)}
                   className="w-full py-3 px-4 bg-[#0B6E4F] text-white text-sm sm:text-base font-semibold rounded-lg hover:bg-[#08553d] transition-colors flex items-center justify-center gap-2 text-center cursor-pointer"
@@ -337,8 +462,8 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                       : 'Ajukan Layanan Ini'}
                   </span>
                   <ArrowRight className="w-5 h-5 shrink-0" aria-hidden="true" />
-                </button>
-              </div>
+                </motion.button>
+              </motion.div>
             );
           })}
         </div>
@@ -489,7 +614,6 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
     'Ikuti program kegiatan kelurahan, cek kabar terbaru kelurahan, atau sampaikan kebutuhan layanan Anda secara mudah.';
   const heroImgSrc = resolveBerandaImageUrl(beranda?.banner?.GAMBAR_URL, heroFallbackImg);
 
-  const isLoadingHome = (berandaLoading || loading) && !beranda;
   const activeLightboxItem = lightboxIndex !== null ? galeriList[lightboxIndex] : null;
 
   const scrollToProgram = () => {
@@ -497,85 +621,96 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const lightboxModal =
-    activeLightboxItem && lightboxIndex !== null ? (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Foto kegiatan: ${activeLightboxItem.JUDUL}`}
-        className="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4"
-        onClick={() => setLightboxIndex(null)}
-      >
-        <div
-          className="relative max-w-4xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl"
-          onClick={(e) => e.stopPropagation()}
+  const lightboxModal = (
+    <AnimatePresence>
+      {activeLightboxItem && lightboxIndex !== null && (
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Foto kegiatan: ${activeLightboxItem.JUDUL}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setLightboxIndex(null)}
         >
-          <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
-            <div>
-              <h3 className="font-display font-bold text-base sm:text-lg text-[#0F2942]">
-                {activeLightboxItem.JUDUL}
-              </h3>
-              <p className="text-xs text-slate-500 tabular-nums">
-                {formatTanggalIndo(activeLightboxItem.TANGGAL)}
-              </p>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="relative max-w-4xl w-full bg-white rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
+              <div>
+                <h3 className="font-display font-bold text-base sm:text-lg text-[#0F2942]">
+                  {activeLightboxItem.JUDUL}
+                </h3>
+                <p className="text-xs text-slate-500 tabular-nums">
+                  {formatTanggalIndo(activeLightboxItem.TANGGAL)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(null)}
+                aria-label="Tutup perbesaran foto"
+                className="min-w-[44px] min-h-[44px] p-2 rounded-lg text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setLightboxIndex(null)}
-              aria-label="Tutup perbesaran foto"
-              className="min-w-[44px] min-h-[44px] p-2 rounded-lg text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-5 h-5" aria-hidden="true" />
-            </button>
-          </div>
 
-          <div className="relative bg-slate-950 flex items-center justify-center max-h-[70vh] overflow-hidden">
-            <BerandaImageFrame
-              src={resolveBerandaImageUrl(activeLightboxItem.FOTO_URL, kerjaBaktiFallbackImg)}
-              alt={activeLightboxItem.JUDUL}
-              fallbackTitle={activeLightboxItem.JUDUL}
-              className="w-full h-[55vh]"
-              imgClassName="max-h-[70vh] w-auto object-contain"
-            />
-            {galeriList.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Foto sebelumnya"
-                  onClick={() =>
-                    setLightboxIndex((lightboxIndex - 1 + galeriList.length) % galeriList.length)
-                  }
-                  className="absolute left-3 min-w-[44px] min-h-[44px] p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <ChevronLeft className="w-5 h-5" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Foto berikutnya"
-                  onClick={() => setLightboxIndex((lightboxIndex + 1) % galeriList.length)}
-                  className="absolute right-3 min-w-[44px] min-h-[44px] p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <ChevronRight className="w-5 h-5" aria-hidden="true" />
-                </button>
-              </>
+            <div className="relative bg-slate-950 flex items-center justify-center max-h-[70vh] overflow-hidden">
+              <BerandaImageFrame
+                src={resolveBerandaImageUrl(activeLightboxItem.FOTO_URL, kerjaBaktiFallbackImg)}
+                alt={activeLightboxItem.JUDUL}
+                fallbackTitle={activeLightboxItem.JUDUL}
+                className="w-full h-[55vh]"
+                imgClassName="max-h-[70vh] w-auto object-contain"
+              />
+              {galeriList.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Foto sebelumnya"
+                    onClick={() =>
+                      setLightboxIndex((lightboxIndex - 1 + galeriList.length) % galeriList.length)
+                    }
+                    className="absolute left-3 min-w-[44px] min-h-[44px] p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Foto berikutnya"
+                    onClick={() => setLightboxIndex((lightboxIndex + 1) % galeriList.length)}
+                    className="absolute right-3 min-w-[44px] min-h-[44px] p-2.5 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {activeLightboxItem.KETERANGAN && (
+              <div className="px-5 py-4 text-sm text-slate-700 bg-slate-50">
+                {activeLightboxItem.KETERANGAN}
+              </div>
             )}
-          </div>
-
-          {activeLightboxItem.KETERANGAN && (
-            <div className="px-5 py-4 text-sm text-slate-700 bg-slate-50">
-              {activeLightboxItem.KETERANGAN}
-            </div>
-          )}
-        </div>
-      </div>
-    ) : null;
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
 
   // --------------------------------------------------------------------------
   // VERSI ANDROID MOBILE APP FEED
   // --------------------------------------------------------------------------
   if (isAndroid) {
     return (
-      <main className="max-w-lg mx-auto px-4 pt-3 pb-6 space-y-6">
+      <main ref={homeScopeRef} className="max-w-lg mx-auto px-4 pt-3 pb-6 space-y-6">
         {loadError && (
           <div
             role="alert"
@@ -599,7 +734,10 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           {isLoadingHome ? (
             <div className="h-[340px] rounded-3xl bg-slate-200 animate-pulse border border-slate-200" />
           ) : (
-            <div className="bg-white border border-slate-200/90 rounded-3xl overflow-hidden shadow-[0_12px_30px_-18px_rgba(15,41,66,0.22)]">
+            <div
+              data-gsap="hero-card"
+              className="bg-white/92 backdrop-blur-md border border-slate-200/90 rounded-3xl overflow-hidden shadow-[0_12px_30px_-18px_rgba(15,41,66,0.22)]"
+            >
               <div className="relative aspect-[16/9] bg-[#0F2942]">
                 <BerandaImageFrame
                   src={heroImgSrc}
@@ -684,10 +822,11 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-3">
-            <button
+            <motion.button
               type="button"
               onClick={() => onStartWizard('pengaduan')}
-              className="min-h-[104px] p-4 bg-white border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+              whileTap={{ scale: 0.96 }}
+              className="min-h-[104px] p-4 bg-white/95 border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 cursor-pointer"
             >
               <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0B6E4F] border border-emerald-200/70 flex items-center justify-center">
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
@@ -698,12 +837,13 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                   Lapor jalan, lampu, atau sampah
                 </p>
               </div>
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
               onClick={() => onStartWizard('bantuan')}
-              className="min-h-[104px] p-4 bg-white border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+              whileTap={{ scale: 0.96 }}
+              className="min-h-[104px] p-4 bg-white/95 border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 cursor-pointer"
             >
               <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0F2942] border border-sky-200/70 flex items-center justify-center">
                 <HandHeart className="w-5 h-5" aria-hidden="true" />
@@ -714,14 +854,15 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                   Ajukan bansos &amp; pendampingan
                 </p>
               </div>
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
               onClick={() =>
                 onGoAllServices ? onGoAllServices('C. Administrasi') : onStartWizard('administrasi')
               }
-              className="min-h-[104px] p-4 bg-white border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+              whileTap={{ scale: 0.96 }}
+              className="min-h-[104px] p-4 bg-white/95 border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 cursor-pointer"
             >
               <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0B6E4F] border border-emerald-200/70 flex items-center justify-center">
                 <FileText className="w-5 h-5" aria-hidden="true" />
@@ -732,12 +873,13 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                   Syarat surat &amp; layanan KLAMPID
                 </p>
               </div>
-            </button>
+            </motion.button>
 
-            <button
+            <motion.button
               type="button"
               onClick={onGoTrack}
-              className="min-h-[104px] p-4 bg-white border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 active:scale-[0.98] transition-transform cursor-pointer"
+              whileTap={{ scale: 0.96 }}
+              className="min-h-[104px] p-4 bg-white/95 border border-slate-200/90 rounded-2xl text-left flex flex-col justify-between gap-3 cursor-pointer"
             >
               <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#0F2942] border border-sky-200/70 flex items-center justify-center">
                 <SearchCheck className="w-5 h-5" aria-hidden="true" />
@@ -748,7 +890,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                   Cek progres dengan tiket Anda
                 </p>
               </div>
-            </button>
+            </motion.button>
           </div>
         </section>
 
@@ -772,13 +914,23 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setProgramFilter(statusTab)}
-                    className={`min-h-[40px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                    className={`relative min-h-[40px] px-3.5 py-1.5 text-xs font-semibold rounded-xl border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       active
-                        ? 'bg-[#0F2942] text-white border-[#0F2942]'
+                        ? 'text-white border-[#0F2942]'
                         : 'bg-white text-slate-600 border-slate-200'
                     }`}
                   >
-                    {statusTab === 'SEMUA' ? 'Semua' : statusTab}
+                    {active && (
+                      <motion.span
+                        layoutId="android-program-filter-pill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 bg-[#0F2942] rounded-[11px] -z-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {statusTab === 'SEMUA' ? 'Semua' : statusTab}
+                    </span>
                   </button>
                 );
               })}
@@ -989,39 +1141,49 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           </button>
         )}
 
-        <section
-          aria-labelledby="android-statistik-heading"
-          className="bg-gradient-to-br from-[#0F2942] via-[#10384E] to-[#0B6E4F] text-white rounded-3xl p-4 space-y-3"
-        >
-          <h2 id="android-statistik-heading" className="font-display text-sm font-bold text-emerald-100">
-            Ringkasan Kinerja Kelurahan
-          </h2>
-          <div className="grid grid-cols-3 divide-x divide-white/15 text-center">
-            <div className="px-1">
-              <p className="font-display text-2xl font-extrabold tabular-nums">
-                {isLoadingHome ? '–' : beranda?.stats?.programBerjalan ?? 0}
-              </p>
-              <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
-                Program Berjalan
-              </p>
+        <section aria-labelledby="android-statistik-heading" data-gsap="reveal-block">
+          <VantaBackdrop effect="waves" variant="civic-dark" className="text-white rounded-3xl p-4">
+            <div className="space-y-3">
+              <h2 id="android-statistik-heading" className="font-display text-sm font-bold text-emerald-100">
+                Ringkasan Kinerja Kelurahan
+              </h2>
+              <div className="grid grid-cols-3 divide-x divide-white/15 text-center">
+                <div className="px-1">
+                  <p
+                    data-gsap-count={!isLoadingHome ? beranda?.stats?.programBerjalan ?? 0 : undefined}
+                    className="font-display text-2xl font-extrabold tabular-nums"
+                  >
+                    {isLoadingHome ? '–' : beranda?.stats?.programBerjalan ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
+                    Program Berjalan
+                  </p>
+                </div>
+                <div className="px-1">
+                  <p
+                    data-gsap-count={!isLoadingHome ? beranda?.stats?.pengaduanSelesaiBulanIni ?? 0 : undefined}
+                    className="font-display text-2xl font-extrabold tabular-nums"
+                  >
+                    {isLoadingHome ? '–' : beranda?.stats?.pengaduanSelesaiBulanIni ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
+                    Aduan Selesai
+                  </p>
+                </div>
+                <div className="px-1">
+                  <p
+                    data-gsap-count={!isLoadingHome ? beranda?.stats?.totalProgram ?? 0 : undefined}
+                    className="font-display text-2xl font-extrabold tabular-nums"
+                  >
+                    {isLoadingHome ? '–' : beranda?.stats?.totalProgram ?? 0}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
+                    Total Program
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="px-1">
-              <p className="font-display text-2xl font-extrabold tabular-nums">
-                {isLoadingHome ? '–' : beranda?.stats?.pengaduanSelesaiBulanIni ?? 0}
-              </p>
-              <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
-                Aduan Selesai
-              </p>
-            </div>
-            <div className="px-1">
-              <p className="font-display text-2xl font-extrabold tabular-nums">
-                {isLoadingHome ? '–' : beranda?.stats?.totalProgram ?? 0}
-              </p>
-              <p className="mt-0.5 text-[11px] text-emerald-100/90 leading-tight">
-                Total Program
-              </p>
-            </div>
-          </div>
+          </VantaBackdrop>
         </section>
 
         {lightboxModal}
@@ -1030,7 +1192,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
   }
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-14 sm:space-y-16">
+    <main ref={homeScopeRef} className="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-14 sm:space-y-16">
       {loadError && (
         <div
           role="alert"
@@ -1058,7 +1220,10 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-3xl p-7 sm:p-10 lg:p-12 flex flex-col justify-between shadow-[0_14px_38px_-24px_rgba(15,41,66,0.18)]">
+            <div
+              data-gsap="hero-card"
+              className="lg:col-span-7 bg-white/88 backdrop-blur-md border border-slate-200/80 rounded-3xl p-7 sm:p-10 lg:p-12 flex flex-col justify-between shadow-[0_14px_38px_-24px_rgba(15,41,66,0.18)]"
+            >
               <div>
                 <p className="text-xs sm:text-sm font-semibold text-[#0B6E4F] tracking-wide">
                   Portal Resmi Warga · Kelurahan Ampel
@@ -1110,7 +1275,10 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-5 relative rounded-3xl overflow-hidden border border-slate-200/80 min-h-[260px] sm:min-h-[340px] lg:min-h-[430px] bg-[#0F2942]">
+            <div
+              data-gsap="hero-card"
+              className="lg:col-span-5 relative rounded-3xl overflow-hidden border border-slate-200/80 min-h-[260px] sm:min-h-[340px] lg:min-h-[430px] bg-[#0F2942]"
+            >
               <BerandaImageFrame
                 src={heroImgSrc}
                 alt="Suasana Balai Kelurahan Ampel dan kegiatan masyarakat"
@@ -1138,7 +1306,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
 
       {/* 2. LAYANAN WARGA (4 KARTU AKSI UTAMA) */}
       <section id="layanan-warga" aria-labelledby="layanan-warga-heading" className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4" data-gsap="reveal-block">
           <div>
             <h2 id="layanan-warga-heading" className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F2942] text-balance">
               Layanan Warga Kelurahan Ampel
@@ -1160,10 +1328,13 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <button
+          <motion.button
+            data-gsap="stagger-card"
+            whileHover={{ y: -4, transition: { type: 'spring', stiffness: 360, damping: 24 } }}
+            whileTap={{ scale: 0.985 }}
             type="button"
             onClick={() => onStartWizard('pengaduan')}
-            className="group text-left p-6 bg-white border border-slate-200/80 hover:border-[#0B6E4F]/60 rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.14)] flex flex-col justify-between gap-6 cursor-pointer"
+            className="group text-left p-6 bg-white/90 backdrop-blur-sm border border-slate-200/80 hover:border-[#0B6E4F]/60 rounded-2xl transition-colors duration-200 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.14)] flex flex-col justify-between gap-6 cursor-pointer"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="w-11 h-11 rounded-xl bg-emerald-50 text-[#0B6E4F] border border-emerald-200/70 flex items-center justify-center group-hover:bg-[#0B6E4F] group-hover:text-white group-hover:border-[#0B6E4F] transition-colors duration-200">
@@ -1177,12 +1348,15 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                 Laporkan jalan rusak, lampu padam, sampah, atau saluran air tersumbat.
               </p>
             </div>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
+            data-gsap="stagger-card"
+            whileHover={{ y: -4, transition: { type: 'spring', stiffness: 360, damping: 24 } }}
+            whileTap={{ scale: 0.985 }}
             type="button"
             onClick={() => onStartWizard('bantuan')}
-            className="group text-left p-6 bg-white border border-slate-200/80 hover:border-[#0F2942]/50 rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.14)] flex flex-col justify-between gap-6 cursor-pointer"
+            className="group text-left p-6 bg-white/90 backdrop-blur-sm border border-slate-200/80 hover:border-[#0F2942]/50 rounded-2xl transition-colors duration-200 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.14)] flex flex-col justify-between gap-6 cursor-pointer"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="w-11 h-11 rounded-xl bg-sky-50 text-[#0F2942] border border-sky-200/70 flex items-center justify-center group-hover:bg-[#0F2942] group-hover:text-white group-hover:border-[#0F2942] transition-colors duration-200">
@@ -1196,14 +1370,17 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                 Ajukan bantuan sosial pangan, pendidikan sekolah, atau pendampingan kesehatan.
               </p>
             </div>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
+            data-gsap="stagger-card"
+            whileHover={{ y: -4, transition: { type: 'spring', stiffness: 360, damping: 24 } }}
+            whileTap={{ scale: 0.985 }}
             type="button"
             onClick={() =>
               onGoAllServices ? onGoAllServices('C. Administrasi') : onStartWizard('administrasi')
             }
-            className="group text-left p-6 bg-white border border-slate-200/80 hover:border-[#0B6E4F]/60 rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.14)] flex flex-col justify-between gap-6 cursor-pointer"
+            className="group text-left p-6 bg-white/90 backdrop-blur-sm border border-slate-200/80 hover:border-[#0B6E4F]/60 rounded-2xl transition-colors duration-200 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.14)] flex flex-col justify-between gap-6 cursor-pointer"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="w-11 h-11 rounded-xl bg-emerald-50 text-[#0B6E4F] border border-emerald-200/70 flex items-center justify-center group-hover:bg-[#0B6E4F] group-hover:text-white group-hover:border-[#0B6E4F] transition-colors duration-200">
@@ -1217,12 +1394,15 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                 Cek persyaratan pengurusan surat di Kantor Kelurahan Ampel, Petugas Balai RW, atau aplikasi KLAMPID.
               </p>
             </div>
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
+            data-gsap="stagger-card"
+            whileHover={{ y: -4, transition: { type: 'spring', stiffness: 360, damping: 24 } }}
+            whileTap={{ scale: 0.985 }}
             type="button"
             onClick={onGoTrack}
-            className="group text-left p-6 bg-white border border-slate-200/80 hover:border-[#0F2942]/50 rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.14)] flex flex-col justify-between gap-6 cursor-pointer"
+            className="group text-left p-6 bg-white/90 backdrop-blur-sm border border-slate-200/80 hover:border-[#0F2942]/50 rounded-2xl transition-colors duration-200 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.14)] flex flex-col justify-between gap-6 cursor-pointer"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="w-11 h-11 rounded-xl bg-sky-50 text-[#0F2942] border border-sky-200/70 flex items-center justify-center group-hover:bg-[#0F2942] group-hover:text-white group-hover:border-[#0F2942] transition-colors duration-200">
@@ -1236,13 +1416,13 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                 Pantau perkembangan tindak lanjut dan bukti penanganan dengan nomor tiket Anda.
               </p>
             </div>
-          </button>
+          </motion.button>
         </div>
       </section>
 
       {/* 3. PROGRAM KELURAHAN */}
       <section id="program-kelurahan" aria-labelledby="program-heading" className="space-y-6 scroll-mt-24">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4" data-gsap="reveal-block">
           <div>
             <h2 id="program-heading" className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F2942] text-balance">
               Program Kelurahan Ampel
@@ -1255,7 +1435,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
           <div
             role="tablist"
             aria-label="Filter status program"
-            className="flex flex-wrap items-center gap-1 p-1 bg-slate-100/90 rounded-xl border border-slate-200/70"
+            className="flex flex-wrap items-center gap-1 p-1 bg-slate-100/90 backdrop-blur-sm rounded-xl border border-slate-200/70"
           >
             {(['SEMUA', 'Akan Datang', 'Berjalan', 'Selesai'] as const).map((statusTab) => {
               const active = programFilter === statusTab;
@@ -1266,13 +1446,18 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setProgramFilter(statusTab)}
-                  className={`px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    active
-                      ? 'bg-white text-[#0F2942] shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                  className={`relative px-3.5 py-1.5 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active ? 'text-[#0F2942]' : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {statusTab === 'SEMUA' ? 'Semua' : statusTab}
+                  {active && (
+                    <motion.span
+                      layoutId="program-filter-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-lg bg-white shadow-xs"
+                    />
+                  )}
+                  <span className="relative z-10">{statusTab === 'SEMUA' ? 'Semua' : statusTab}</span>
                 </button>
               );
             })}
@@ -1323,9 +1508,11 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                   ? umkmFallbackImg
                   : posyanduFallbackImg;
               return (
-                <article
+                <motion.article
                   key={prog.ID_PROGRAM}
-                  className="group bg-white border border-slate-200/80 rounded-2xl overflow-hidden flex flex-col hover:border-[#0B6E4F]/60 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.12)] transition-all duration-200"
+                  data-gsap="stagger-card"
+                  whileHover={{ y: -4, transition: { type: 'spring', stiffness: 360, damping: 24 } }}
+                  className="group bg-white/90 backdrop-blur-sm border border-slate-200/80 rounded-2xl overflow-hidden flex flex-col hover:border-[#0B6E4F]/60 hover:shadow-[0_14px_32px_-16px_rgba(15,41,66,0.12)] transition-colors duration-200"
                 >
                   <div className="aspect-[16/10] bg-slate-100 overflow-hidden">
                     <BerandaImageFrame
@@ -1355,7 +1542,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                       {prog.RINGKASAN}
                     </p>
                   </div>
-                </article>
+                </motion.article>
               );
             })}
           </div>
@@ -1364,7 +1551,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
 
       {/* 4. GALERI KEGIATAN */}
       <section id="galeri-kegiatan" aria-labelledby="galeri-heading" className="space-y-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-wrap items-end justify-between gap-4" data-gsap="reveal-block">
           <div>
             <h2 id="galeri-heading" className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#0F2942] text-balance">
               Galeri Kegiatan Warga
@@ -1382,7 +1569,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
             ))}
           </div>
         ) : galeriList.length === 0 ? (
-          <div className="bg-white border border-slate-200/80 rounded-2xl p-8 text-center">
+          <div className="bg-white/90 border border-slate-200/80 rounded-2xl p-8 text-center">
             <p className="font-display font-bold text-[#0F2942]">Galeri kegiatan belum memiliki foto</p>
             <p className="mt-1 text-sm text-slate-600">
               Dokumentasi foto kegiatan kelurahan akan ditampilkan di sini.
@@ -1391,8 +1578,11 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
             {galeriList.map((item, idx) => (
-              <button
+              <motion.button
                 key={item.ID_GALERI}
+                data-gsap="stagger-card"
+                whileHover={{ y: -3, transition: { type: 'spring', stiffness: 360, damping: 24 } }}
+                whileTap={{ scale: 0.98 }}
                 type="button"
                 onClick={() => setLightboxIndex(idx)}
                 className="group relative aspect-[4/3] rounded-2xl overflow-hidden border border-slate-200/80 bg-slate-100 text-left cursor-pointer hover:shadow-[0_14px_30px_-14px_rgba(15,41,66,0.22)] transition-shadow duration-200"
@@ -1412,14 +1602,18 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                   <p className="text-xs sm:text-sm font-semibold line-clamp-1">{item.JUDUL}</p>
                   <p className="mt-0.5 text-[11px] text-slate-200 tabular-nums">{formatTanggalIndo(item.TANGGAL)}</p>
                 </div>
-              </button>
+              </motion.button>
             ))}
           </div>
         )}
       </section>
 
       {/* 5. PENGUMUMAN (3 TERBARU) */}
-      <section aria-labelledby="pengumuman-heading" className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-10 shadow-[0_10px_30px_-20px_rgba(15,41,66,0.12)]">
+      <section
+        data-gsap="reveal-block"
+        aria-labelledby="pengumuman-heading"
+        className="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-3xl p-6 sm:p-10 shadow-[0_10px_30px_-20px_rgba(15,41,66,0.12)]"
+      >
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/70 text-[#0B6E4F] flex items-center justify-center shrink-0">
@@ -1472,7 +1666,7 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
 
       {/* STRUKTUR ORGANISASI CALLOUT */}
       {onGoStruktur && (
-        <section aria-labelledby="struktur-org-callout">
+        <section aria-labelledby="struktur-org-callout" data-gsap="reveal-block">
           <div className="bg-[#0F2942] text-white rounded-3xl border border-slate-800 p-7 sm:p-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 text-emerald-300 flex items-center justify-center shrink-0">
@@ -1487,20 +1681,22 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
                 </p>
               </div>
             </div>
-            <button
+            <motion.button
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
               type="button"
               onClick={onGoStruktur}
               className="px-6 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-[#0F2942] text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Lihat Struktur Organisasi
-            </button>
+            </motion.button>
           </div>
         </section>
       )}
 
-      {/* 6. STATISTIK RINGKAS */}
-      <section aria-labelledby="statistik-heading">
-        <div className="bg-gradient-to-br from-[#0F2942] via-[#10384E] to-[#0B6E4F] text-white rounded-3xl p-7 sm:p-10">
+      {/* 6. STATISTIK RINGKAS (VANTA WAVES 3D BACKDROP) */}
+      <section aria-labelledby="statistik-heading" data-gsap="reveal-block">
+        <VantaBackdrop effect="waves" variant="civic-dark" className="text-white rounded-3xl p-7 sm:p-10">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="max-w-md">
               <h2 id="statistik-heading" className="font-display text-xl sm:text-2xl font-bold tracking-tight">
@@ -1513,25 +1709,34 @@ export const CitizenHome: React.FC<CitizenHomeProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/15 gap-y-4 sm:gap-y-0">
               <div className="sm:pr-8">
                 <p className="text-xs font-medium text-emerald-200">Program Berjalan</p>
-                <p className="mt-1.5 font-display text-3xl sm:text-4xl font-extrabold tabular-nums">
+                <p
+                  data-gsap-count={!isLoadingHome ? beranda?.stats?.programBerjalan ?? 0 : undefined}
+                  className="mt-1.5 font-display text-3xl sm:text-4xl font-extrabold tabular-nums"
+                >
                   {isLoadingHome ? '–' : beranda?.stats?.programBerjalan ?? 0}
                 </p>
               </div>
               <div className="pt-4 sm:pt-0 sm:px-8">
                 <p className="text-xs font-medium text-emerald-200">Pengaduan Selesai Bulan Ini</p>
-                <p className="mt-1.5 font-display text-3xl sm:text-4xl font-extrabold tabular-nums">
+                <p
+                  data-gsap-count={!isLoadingHome ? beranda?.stats?.pengaduanSelesaiBulanIni ?? 0 : undefined}
+                  className="mt-1.5 font-display text-3xl sm:text-4xl font-extrabold tabular-nums"
+                >
                   {isLoadingHome ? '–' : beranda?.stats?.pengaduanSelesaiBulanIni ?? 0}
                 </p>
               </div>
               <div className="col-span-2 sm:col-span-1 pt-4 sm:pt-0 sm:pl-8">
                 <p className="text-xs font-medium text-emerald-200">Total Program Terdaftar</p>
-                <p className="mt-1.5 font-display text-3xl sm:text-4xl font-extrabold tabular-nums">
+                <p
+                  data-gsap-count={!isLoadingHome ? beranda?.stats?.totalProgram ?? 0 : undefined}
+                  className="mt-1.5 font-display text-3xl sm:text-4xl font-extrabold tabular-nums"
+                >
                   {isLoadingHome ? '–' : beranda?.stats?.totalProgram ?? 0}
                 </p>
               </div>
             </div>
           </div>
-        </div>
+        </VantaBackdrop>
       </section>
 
       {lightboxModal}

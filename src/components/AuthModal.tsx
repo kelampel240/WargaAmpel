@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { Eye, EyeOff, X } from 'lucide-react';
 import { PublicUserSession } from '../shared/types';
 import { apiFetch, persistAuth } from '../lib/api';
@@ -35,13 +36,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, onSuccess }) => {
   };
 
   return (
-    <div
+    <motion.div
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
       className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
     >
-      <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg p-6 sm:p-8 my-8 relative">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.97, y: 8 }}
+        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+        className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg p-6 sm:p-8 my-8 relative shadow-2xl"
+      >
         <button
           type="button"
           onClick={onClose}
@@ -116,7 +127,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ onClose, onSuccess }) => {
             {loading ? 'Memeriksa...' : 'Masuk Sekarang'}
           </button>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 };

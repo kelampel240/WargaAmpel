@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Clock, Loader2, Mail, MapPin, Phone } from 'lucide-react';
 import {
   DEFAULT_KELURAHAN_SECTION_ITEMS,
@@ -16,6 +17,7 @@ import { apiFetch, clearAuth, getStoredToken, getStoredUser, persistAuth } from 
 import { AppHashState, buildHashFromState, parseHashToState } from './lib/hashRouter';
 import { Navbar, PublicRoute } from './components/Navbar';
 import { CitizenHome, WizardEntryMode } from './components/CitizenHome';
+import { VantaBackdrop } from './components/VantaBackdrop';
 import type { SidebarModule } from './components/AdminDashboard';
 import { prefetchSikeluargamiskinHtml } from './lib/sikeluargamiskinCache';
 import { useDeviceMode } from './lib/deviceMode';
@@ -405,20 +407,43 @@ export default function App() {
     wizardState.preselected ||
     (wizardState.serviceId ? services.find((s) => s.ID_LAYANAN === wizardState.serviceId) : undefined);
 
+  const viewTransitionKey = wizardState.open
+    ? `wizard-${wizardState.mode}`
+    : route === 'services' && selectedServiceId
+    ? `services-${selectedServiceId}`
+    : route;
+  const showVantaAmbient = route !== 'admin' || wizardState.open;
+
   return (
     <AppErrorBoundary>
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-        <Navbar
-          activeRoute={route}
-          onNavigate={handleNavigate}
-          user={user}
-          onOpenAuth={() => setShowAuthModal(true)}
-          onLogout={handleLogout}
-          isAndroid={isAndroid}
-        />
+      <MotionConfig reducedMotion="user">
+        <div className="relative min-h-screen flex flex-col bg-slate-50 text-slate-900">
+          {showVantaAmbient && (
+            <div className="no-print fixed inset-0 z-0 pointer-events-none" aria-hidden="true">
+              <VantaBackdrop effect="fog" variant="ambient-light" className="w-full h-full" />
+            </div>
+          )}
 
-        <div className="flex-1">
-          <Suspense fallback={<RouteLoadingFallback />}>
+          <div className="relative z-10 min-h-screen flex flex-col">
+            <Navbar
+              activeRoute={route}
+              onNavigate={handleNavigate}
+              user={user}
+              onOpenAuth={() => setShowAuthModal(true)}
+              onLogout={handleLogout}
+              isAndroid={isAndroid}
+            />
+
+            <div className="flex-1">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={viewTransitionKey}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                >
+                  <Suspense fallback={<RouteLoadingFallback />}>
             {wizardState.open ? (
               <ReportWizard
                 mode={wizardState.mode}
@@ -511,15 +536,17 @@ export default function App() {
                 preferredServiceGroup={serviceCatalogGroup}
               />
             )}
-          </Suspense>
-        </div>
+                  </Suspense>
+                </motion.div>
+              </AnimatePresence>
+            </div>
 
-        {/* 7. FOOTER KONTAK KANTOR KELURAHAN & JAM LAYANAN */}
-        <footer
-          className={`no-print bg-white border-t border-slate-200/80 pt-10 ${
-            isAndroid ? 'pb-28' : 'pb-24'
-          } ${route === 'cek-gakin' && !wizardState.open ? '' : 'mt-14'}`}
-        >
+            {/* 7. FOOTER KONTAK KANTOR KELURAHAN & JAM LAYANAN */}
+            <footer
+              className={`no-print bg-white/90 backdrop-blur-md border-t border-slate-200/80 pt-10 ${
+                isAndroid ? 'pb-28' : 'pb-24'
+              } ${route === 'cek-gakin' && !wizardState.open ? '' : 'mt-14'}`}
+            >
           <div className="max-w-7xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-12 gap-8 text-sm text-slate-600">
             <div className="md:col-span-5 space-y-2">
               <div className="flex items-center gap-2.5">
@@ -578,15 +605,19 @@ export default function App() {
           </div>
         </footer>
 
-        {showAuthModal && (
-          <Suspense fallback={null}>
-            <AuthModal
-              onClose={() => setShowAuthModal(false)}
-              onSuccess={handleAuthSuccess}
-            />
-          </Suspense>
-        )}
-      </div>
+            <AnimatePresence>
+              {showAuthModal && (
+                <Suspense fallback={null}>
+                  <AuthModal
+                    onClose={() => setShowAuthModal(false)}
+                    onSuccess={handleAuthSuccess}
+                  />
+                </Suspense>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </MotionConfig>
     </AppErrorBoundary>
   );
 }

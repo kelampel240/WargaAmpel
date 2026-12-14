@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUp,
   ChevronRight,
@@ -224,11 +225,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                   className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer active:scale-95 transition-transform"
                 >
                   <span
-                    className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors duration-150 ${
-                      active ? 'bg-emerald-100 text-[#0B6E4F]' : 'text-slate-600'
+                    className={`relative w-12 h-7 rounded-full flex items-center justify-center transition-colors duration-150 ${
+                      active ? 'text-[#0B6E4F]' : 'text-slate-600'
                     }`}
                   >
-                    <Icon className="w-[19px] h-[19px]" aria-hidden="true" />
+                    {active && (
+                      <motion.span
+                        layoutId="android-bottom-indicator"
+                        transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                        className="absolute inset-0 rounded-full bg-emerald-100"
+                      />
+                    )}
+                    <Icon className="relative z-10 w-[19px] h-[19px]" aria-hidden="true" />
                   </span>
                   <span
                     className={`text-[11px] leading-none tracking-tight whitespace-nowrap ${
@@ -249,7 +257,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer active:scale-95 transition-transform"
             >
               <span
-                className={`w-12 h-7 rounded-full flex items-center justify-center transition-colors duration-150 ${
+                className={`relative w-12 h-7 rounded-full flex items-center justify-center transition-colors duration-150 ${
                   androidMenuOpen || isSecondaryRouteActive
                     ? 'bg-emerald-100 text-[#0B6E4F]'
                     : 'text-slate-600'
@@ -271,19 +279,28 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Android Bottom Sheet Drawer ("Menu Lainnya") */}
-        {androidMenuOpen && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Menu Navigasi Android"
-            className="no-print fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-end justify-center"
-            onClick={() => setAndroidMenuOpen(false)}
-          >
-            <div
-              className="w-full max-w-lg bg-white rounded-t-3xl shadow-2xl border-t border-slate-200 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-              onClick={(e) => e.stopPropagation()}
+        <AnimatePresence>
+          {androidMenuOpen && (
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Menu Navigasi Android"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              className="no-print fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-end justify-center"
+              onClick={() => setAndroidMenuOpen(false)}
             >
-              <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto my-3" aria-hidden="true" />
+              <motion.div
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                className="w-full max-w-lg bg-white rounded-t-3xl shadow-2xl border-t border-slate-200 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="w-10 h-1.5 bg-slate-300 rounded-full mx-auto my-3" aria-hidden="true" />
 
               <div className="px-5 pb-3 border-b border-slate-100 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
@@ -381,9 +398,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   </button>
                 )}
               </div>
-            </div>
-          </div>
-        )}
+            </motion.div>
+          </motion.div>
+          )}
+        </AnimatePresence>
       </>
     );
   }
@@ -441,120 +459,83 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>WARGA AMPEL</span>
           </button>
 
-          {/* Zone 2: Clean typographic navigation links */}
+          {/* Zone 2: Clean typographic navigation links with sliding Motion indicator */}
           <nav
             aria-label="Navigasi Utama"
             className={`hidden md:flex items-center font-medium text-slate-600 transition-all duration-300 ${
-              isScrolled ? 'gap-3 lg:gap-5 text-xs lg:text-[13px]' : 'gap-5 lg:gap-7 text-[13px] lg:text-sm'
+              isScrolled ? 'gap-2 lg:gap-4 text-xs lg:text-[13px]' : 'gap-5 lg:gap-7 text-[13px] lg:text-sm'
             }`}
           >
-            <button
-              type="button"
-              onClick={() => onNavigate('home')}
-              className={`relative transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                isScrolled ? 'px-2.5 py-1 rounded-full' : 'py-2'
-              } ${
-                activeRoute === 'home'
-                  ? isScrolled
-                    ? 'bg-emerald-50 text-[#0B6E4F] font-semibold'
-                    : 'text-[#0F2942] font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#0B6E4F] after:rounded-full'
-                  : 'hover:text-[#0F2942]'
-              }`}
-            >
-              Beranda
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('services')}
-              className={`relative transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                isScrolled ? 'px-2.5 py-1 rounded-full' : 'py-2'
-              } ${
-                activeRoute === 'services'
-                  ? isScrolled
-                    ? 'bg-emerald-50 text-[#0B6E4F] font-semibold'
-                    : 'text-[#0F2942] font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#0B6E4F] after:rounded-full'
-                  : 'hover:text-[#0F2942]'
-              }`}
-            >
-              Layanan
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('track')}
-              className={`relative transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                isScrolled ? 'px-2.5 py-1 rounded-full' : 'py-2'
-              } ${
-                activeRoute === 'track'
-                  ? isScrolled
-                    ? 'bg-emerald-50 text-[#0B6E4F] font-semibold'
-                    : 'text-[#0F2942] font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#0B6E4F] after:rounded-full'
-                  : 'hover:text-[#0F2942]'
-              }`}
-            >
-              Cek Laporan
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('announcements')}
-              className={`relative transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                isScrolled ? 'px-2.5 py-1 rounded-full' : 'py-2'
-              } ${
-                activeRoute === 'announcements'
-                  ? isScrolled
-                    ? 'bg-emerald-50 text-[#0B6E4F] font-semibold'
-                    : 'text-[#0F2942] font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#0B6E4F] after:rounded-full'
-                  : 'hover:text-[#0F2942]'
-              }`}
-            >
-              Pengumuman
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('struktur')}
-              className={`relative transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                isScrolled ? 'px-2.5 py-1 rounded-full' : 'py-2'
-              } ${
-                activeRoute === 'struktur'
-                  ? isScrolled
-                    ? 'bg-amber-50 text-[#0F2942] font-semibold'
-                    : 'text-[#0F2942] font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#D4AF37] after:rounded-full'
-                  : 'hover:text-[#0F2942]'
-              }`}
-            >
-              Struktur Organisasi
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('cek-gakin')}
-              onMouseEnter={prefetchSikeluargamiskinHtml}
-              onFocus={prefetchSikeluargamiskinHtml}
-              className={`relative transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
-                isScrolled ? 'px-2.5 py-1 rounded-full' : 'py-2'
-              } ${
-                activeRoute === 'cek-gakin'
-                  ? isScrolled
-                    ? 'bg-emerald-50 text-[#0B6E4F] font-semibold'
-                    : 'text-[#0F2942] font-semibold after:absolute after:inset-x-0 after:bottom-0 after:h-[2px] after:bg-[#0B6E4F] after:rounded-full'
-                  : 'hover:text-[#0F2942]'
-              }`}
-            >
-              Cek Keluarga Miskin
-            </button>
+            {(
+              [
+                { route: 'home', label: 'Beranda' },
+                { route: 'services', label: 'Layanan' },
+                { route: 'track', label: 'Cek Laporan' },
+                { route: 'announcements', label: 'Pengumuman' },
+                { route: 'struktur', label: 'Struktur Organisasi' },
+                { route: 'cek-gakin', label: 'Cek Keluarga Miskin', prefetch: true },
+              ] as Array<{ route: PublicRoute; label: string; prefetch?: boolean }>
+            ).map((navItem) => {
+              const isActive = activeRoute === navItem.route;
+              const isStruktur = navItem.route === 'struktur';
+              return (
+                <button
+                  key={navItem.route}
+                  type="button"
+                  onClick={() => onNavigate(navItem.route)}
+                  onMouseEnter={navItem.prefetch ? prefetchSikeluargamiskinHtml : undefined}
+                  onFocus={navItem.prefetch ? prefetchSikeluargamiskinHtml : undefined}
+                  className={`relative transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
+                    isScrolled ? 'px-3 py-1.5 rounded-full' : 'py-2'
+                  } ${
+                    isActive
+                      ? isScrolled
+                        ? isStruktur
+                          ? 'text-[#0F2942] font-semibold'
+                          : 'text-[#0B6E4F] font-semibold'
+                        : 'text-[#0F2942] font-semibold'
+                      : 'hover:text-[#0F2942]'
+                  }`}
+                >
+                  {isActive && isScrolled && (
+                    <motion.span
+                      layoutId="desktop-nav-pill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className={`absolute inset-0 rounded-full ${
+                        isStruktur ? 'bg-amber-50' : 'bg-emerald-50'
+                      }`}
+                    />
+                  )}
+                  <span className="relative z-10">{navItem.label}</span>
+                  {isActive && !isScrolled && (
+                    <motion.span
+                      layoutId="desktop-nav-underline"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className={`absolute inset-x-0 bottom-0 h-[2px] rounded-full ${
+                        isStruktur ? 'bg-[#D4AF37]' : 'bg-[#0B6E4F]'
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
           </nav>
 
           {/* Zone 3: Primary action */}
           <div className="flex items-center gap-2 shrink-0">
             {user ? (
               <div className="flex items-center gap-1.5 sm:gap-2">
-                <button
+                <motion.button
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.97 }}
                   type="button"
                   onClick={() => onNavigate(isStaff ? 'admin' : 'citizen-dashboard')}
-                  className={`font-semibold text-white bg-[#0F2942] hover:bg-[#173b5e] shadow-xs transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`font-semibold text-white bg-[#0F2942] hover:bg-[#173b5e] shadow-xs transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
                     isScrolled ? 'px-3.5 py-1.5 text-xs rounded-full' : 'px-4 py-2 text-sm rounded-xl'
                   }`}
                 >
                   {isStaff ? 'Panel Petugas' : 'Akun Saya'}
-                </button>
+                </motion.button>
                 <button
                   type="button"
                   onClick={onLogout}
@@ -566,71 +547,81 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </button>
               </div>
             ) : (
-              <button
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
                 type="button"
                 onClick={onOpenAuth}
-                className={`font-semibold text-white bg-[#0F2942] hover:bg-[#0B6E4F] shadow-xs transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`font-semibold text-white bg-[#0F2942] hover:bg-[#0B6E4F] shadow-xs transition-colors duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
                   isScrolled ? 'px-4 py-1.5 text-xs sm:text-[13px] rounded-full' : 'px-5 py-2.5 text-sm rounded-xl'
                 }`}
               >
                 Masuk Akun
-              </button>
+              </motion.button>
             )}
           </div>
         </div>
       </header>
 
       {/* FLOATING BOTTOM TAB BAR (Web Desktop - muncul saat scroll ke bawah) */}
-      <div
-        aria-hidden={!showBottomBar}
-        className={`no-print fixed bottom-3 sm:bottom-4 inset-x-0 z-30 px-3 flex justify-center pointer-events-none transition-all duration-300 ease-out ${
-          showBottomBar ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'
-        }`}
-      >
-        <nav
-          aria-label="Navigasi Cepat Bawah"
-          className={`${
-            showBottomBar ? 'pointer-events-auto' : 'pointer-events-none'
-          } max-w-full overflow-x-auto flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-2xl sm:rounded-full bg-[#0F2942]/92 text-slate-200 backdrop-blur-xl border border-white/15 shadow-[0_18px_40px_-12px_rgba(15,41,66,0.45)]`}
-        >
-          {bottomTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeRoute === tab.route;
-            return (
-              <button
-                key={tab.route}
-                type="button"
-                tabIndex={showBottomBar ? 0 : -1}
-                onClick={() => onNavigate(tab.route)}
-                onMouseEnter={tab.prefetch ? prefetchSikeluargamiskinHtml : undefined}
-                onTouchStart={tab.prefetch ? prefetchSikeluargamiskinHtml : undefined}
-                className={`min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl sm:rounded-full inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
-                  active
-                    ? 'bg-[#0B6E4F] text-white shadow-xs'
-                    : 'text-slate-200 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-
-          <span className="w-px h-5 bg-white/15 mx-0.5 shrink-0" aria-hidden="true" />
-
-          <button
-            type="button"
-            tabIndex={showBottomBar ? 0 : -1}
-            onClick={scrollToTop}
-            aria-label="Kembali ke atas"
-            title="Kembali ke atas"
-            className="min-h-[40px] sm:min-h-[42px] px-3 py-1.5 rounded-xl sm:rounded-full inline-flex items-center gap-1 text-xs font-semibold text-emerald-200 hover:text-white hover:bg-white/10 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
+      <AnimatePresence>
+        {showBottomBar && (
+          <motion.div
+            initial={{ y: 28, opacity: 0, scale: 0.96 }}
+            animate={{ y: 0, opacity: 1, scale: 1 }}
+            exit={{ y: 24, opacity: 0, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="no-print fixed bottom-3 sm:bottom-4 inset-x-0 z-30 px-3 flex justify-center pointer-events-none"
           >
-            <ArrowUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Atas</span>
-          </button>
-        </nav>
-      </div>
+            <nav
+              aria-label="Navigasi Cepat Bawah"
+              className="pointer-events-auto max-w-full overflow-x-auto flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-2xl sm:rounded-full bg-[#0F2942]/92 text-slate-200 backdrop-blur-xl border border-white/15 shadow-[0_18px_40px_-12px_rgba(15,41,66,0.45)]"
+            >
+              {bottomTabs.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeRoute === tab.route;
+                return (
+                  <button
+                    key={tab.route}
+                    type="button"
+                    onClick={() => onNavigate(tab.route)}
+                    onMouseEnter={tab.prefetch ? prefetchSikeluargamiskinHtml : undefined}
+                    onTouchStart={tab.prefetch ? prefetchSikeluargamiskinHtml : undefined}
+                    className={`relative min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl sm:rounded-full inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
+                      active ? 'text-white' : 'text-slate-200 hover:text-white hover:bg-white/10'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="desktop-bottom-dock-active"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-xl sm:rounded-full bg-[#0B6E4F] shadow-xs"
+                      />
+                    )}
+                    <Icon className="relative z-10 w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
+
+              <span className="w-px h-5 bg-white/15 mx-0.5 shrink-0" aria-hidden="true" />
+
+              <motion.button
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.95 }}
+                type="button"
+                onClick={scrollToTop}
+                aria-label="Kembali ke atas"
+                title="Kembali ke atas"
+                className="min-h-[40px] sm:min-h-[42px] px-3 py-1.5 rounded-xl sm:rounded-full inline-flex items-center gap-1 text-xs font-semibold text-emerald-200 hover:text-white hover:bg-white/10 whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer"
+              >
+                <ArrowUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Atas</span>
+              </motion.button>
+            </nav>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 };
