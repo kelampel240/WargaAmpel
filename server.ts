@@ -4,7 +4,9 @@ import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import {
   buildCsvExport,
+  canUserTrackReport,
   computeDashboardStats,
+  filterReportsForCitizenDashboard,
   maskKk,
   maskNik,
   sanitizeReportForCitizenTracking,
@@ -761,7 +763,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/reports/track', (req, res) => {
+  app.post('/api/reports/track', optionalAuth, (req: AuthedRequest, res) => {
     const { ticketId, last4Hp } = req.body || {};
     if (typeof ticketId !== 'string' || !ticketId.trim()) {
       return res.status(400).json({ error: 'Nomor tiket laporan wajib diisi.' });
@@ -773,7 +775,16 @@ async function startServer() {
     if (!report) {
       return res.status(404).json({ error: 'Nomor tiket tidak ditemukan.' });
     }
-    const verified = verifyCitizenTrackingAccess(report, { last4Hp });
+    const trackPermission = canUserTrackReport(report, req.sessionUser);
+    if (!trackPermission.allowed) {
+      return res.status(403).json({
+        error:
+          trackPermission.reason ||
+          'Laporan ini milik akun warga atau wilayah lain dan tidak dapat diakses dari akun Anda.',
+      });
+    }
+    const isStaff = Boolean(req.sessionUser && STAFF_ROLES.includes(req.sessionUser.role));
+    const verified = isStaff || verifyCitizenTrackingAccess(report, { last4Hp });
     if (!verified) {
       return res.status(403).json({
         error: 'Verifikasi identitas gagal. Pastikan 4 digit terakhir nomor HP sesuai dengan data pelapor.',
@@ -800,6 +811,16 @@ async function startServer() {
     if (doc.VISIBILITAS !== 'PUBLIK_WARGA' && !isStaff) {
       return res.status(403).json({ error: 'Bukti ini bersifat internal kelurahan dan tidak dapat diakses publik.' });
     }
+    if (req.sessionUser?.role === 'WARGA' && report) {
+      const accessCheck = canUserTrackReport(report, req.sessionUser);
+      if (!accessCheck.allowed) {
+        return res.status(403).json({
+          error:
+            accessCheck.reason ||
+            'Anda tidak memiliki akses ke bukti laporan warga lain.',
+        });
+      }
+    }
     if (!isStaff && !isOwner && ticketParam !== doc.ID_LAPORAN.toUpperCase()) {
       return res.status(403).json({ error: 'Akses bukti memerlukan verifikasi tiket atau sesi login.' });
     }
@@ -816,17 +837,12 @@ async function startServer() {
   // ===========================================================================
   // 4. CITIZEN PERSONAL DASHBOARD (WARGA ONLY)
   // ===========================================================================
-  app.get('/api/citizen/dashboard', requireAuth(['WARGA', 'SUPER_ADMIN', 'OPERATOR', 'PETUGAS', 'KEPALA_DESA']), (req: AuthedRequest, res) => {
+  const buildCitizenDashboardPayload = (sessionUser: PublicUserSession) => {
     const db = loadDatabase();
-    const uid = req.sessionUser!.idUser;
-    const userPhone = normalizeIndonesianPhone(req.sessionUser?.noHp || '');
+    const uid = sessionUser.idUser;
+    const ownedReports = filterReportsForCitizenDashboard(db.LAPORAN, sessionUser);
     const myReports = sortCitizenReportsNewestFirst(
-      db.LAPORAN.filter(
-        (r) =>
-          r.ID_USER_PELAPOR === uid ||
-          (req.sessionUser?.idWarga && r.ID_WARGA === req.sessionUser.idWarga) ||
-          (Boolean(userPhone) && normalizeIndonesianPhone(r.NO_HP_PELAPOR) === userPhone)
-      ).map((r) => sanitizeReportForCitizenTracking(r, db.TINDAK_LANJUT, db.BUKTI_DOKUMEN))
+      ownedReports.map((r) => sanitizeReportForCitizenTracking(r, db.TINDAK_LANJUT, db.BUKTI_DOKUMEN))
     );
 
     const notifications = db.NOTIFIKASI.filter(
@@ -834,16 +850,34 @@ async function startServer() {
     ).slice(0, 20);
 
     const announcements = db.PENGUMUMAN.filter((p) => p.AKTIF);
-    return res.json({ myReports, notifications, announcements });
+    return { myReports, notifications, announcements };
+  };
+
+  app.get('/api/citizen/dashboard', requireAuth(['WARGA', 'SUPER_ADMIN', 'OPERATOR', 'PETUGAS', 'KEPALA_DESA']), (req: AuthedRequest, res) => {
+    return res.json(buildCitizenDashboardPayload(req.sessionUser!));
+  });
+
+  app.get('/api/citizen/reports', requireAuth(['WARGA', 'SUPER_ADMIN', 'OPERATOR', 'PETUGAS', 'KEPALA_DESA']), (req: AuthedRequest, res) => {
+    const payload = buildCitizenDashboardPayload(req.sessionUser!);
+    return res.json({ reports: payload.myReports, ...payload });
   });
 
   app.post('/api/citizen/notifications/:id/read', requireAuth(), (req: AuthedRequest, res) => {
     const db = loadDatabase();
     const notif = db.NOTIFIKASI.find((n) => n.ID_NOTIFIKASI === req.params.id);
-    if (notif) {
-      notif.DIBACA = true;
-      saveDatabase(db);
+    if (!notif) {
+      return res.status(404).json({ error: 'Notifikasi tidak ditemukan.' });
     }
+    const isStaff = STAFF_ROLES.includes(req.sessionUser!.role);
+    const isAllowedNotif =
+      notif.TARGET_USER_ID === req.sessionUser!.idUser ||
+      notif.TARGET_ROLE === 'ALL' ||
+      (isStaff && notif.TARGET_USER_ID === 'ALL_STAFF');
+    if (!isAllowedNotif) {
+      return res.status(403).json({ error: 'Anda tidak memiliki akses untuk mengubah notifikasi ini.' });
+    }
+    notif.DIBACA = true;
+    saveDatabase(db);
     return res.json({ ok: true });
   });
 

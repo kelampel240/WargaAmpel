@@ -30,6 +30,8 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const loadData = async () => {
+    setMyReports([]);
+    setNotifications([]);
     setLoading(true);
     try {
       const res = await apiFetch<{
@@ -76,7 +78,7 @@ export const CitizenDashboard: React.FC<CitizenDashboardProps> = ({
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [user.idUser]);
 
   const markRead = async (id: string) => {
     await apiFetch(`/api/citizen/notifications/${id}/read`, { method: 'POST' });

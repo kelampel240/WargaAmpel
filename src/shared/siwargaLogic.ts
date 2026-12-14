@@ -12,6 +12,7 @@ import {
   SheetPetugas,
   SheetTindakLanjut,
   SheetWarga,
+  UserRole,
 } from './types';
 
 export const DINAS_PROPOSAL_MESSAGE =
@@ -241,6 +242,72 @@ export function sortCitizenReportsNewestFirst<
     if (strCompare !== 0) return strCompare;
     return String(b.idLaporan || '').localeCompare(String(a.idLaporan || ''));
   });
+}
+
+export function extractRwNumber(rtRw?: string): string | null {
+  const match = String(rtRw || '').match(/rw\s*[.:/-]?\s*0*(\d+)/i);
+  return match ? String(Number(match[1])) : null;
+}
+
+export function isDifferentWilayahRw(userRtRw?: string, reportRtRw?: string): boolean {
+  const userRw = extractRwNumber(userRtRw);
+  const reportRw = extractRwNumber(reportRtRw);
+  return Boolean(userRw && reportRw && userRw !== reportRw);
+}
+
+export function canCitizenViewDashboardReport(
+  report: Pick<SheetLaporan, 'ID_USER_PELAPOR' | 'ID_WARGA' | 'RT_RW'>,
+  actor: { idUser?: string; idWarga?: string; rtRw?: string }
+): boolean {
+  const actorIdUser = String(actor.idUser || '').trim();
+  if (!actorIdUser) return false;
+
+  const reportUserId = String(report.ID_USER_PELAPOR || '').trim();
+  if (reportUserId) {
+    return reportUserId === actorIdUser;
+  }
+
+  // Laporan lama/tanpa ID_USER_PELAPOR hanya dicocokkan jika ID_WARGA sama dan bukan dari RW lain (tanpa fallback nomor HP lintas akun).
+  const actorIdWarga = String(actor.idWarga || '').trim();
+  const reportWargaId = String(report.ID_WARGA || '').trim();
+  if (!actorIdWarga || !reportWargaId || reportWargaId !== actorIdWarga) {
+    return false;
+  }
+  return !isDifferentWilayahRw(actor.rtRw, report.RT_RW);
+}
+
+export function filterReportsForCitizenDashboard(
+  reports: SheetLaporan[],
+  actor: { idUser?: string; idWarga?: string; rtRw?: string }
+): SheetLaporan[] {
+  return reports.filter((r) => canCitizenViewDashboardReport(r, actor));
+}
+
+export function canUserTrackReport(
+  report: Pick<SheetLaporan, 'ID_USER_PELAPOR' | 'RT_RW'>,
+  sessionUser?: { idUser?: string; role?: UserRole; rtRw?: string } | null
+): { allowed: boolean; reason?: string } {
+  if (!sessionUser || sessionUser.role !== 'WARGA') {
+    return { allowed: true };
+  }
+
+  const reportOwnerId = String(report.ID_USER_PELAPOR || '').trim();
+  const actorIdUser = String(sessionUser.idUser || '').trim();
+  if (reportOwnerId && reportOwnerId !== actorIdUser) {
+    return {
+      allowed: false,
+      reason: 'Laporan ini milik akun warga lain dan tidak dapat diakses dari akun warga Anda.',
+    };
+  }
+
+  if (!reportOwnerId && isDifferentWilayahRw(sessionUser.rtRw, report.RT_RW)) {
+    return {
+      allowed: false,
+      reason: 'Laporan warga di wilayah lain tidak dapat diakses dari akun warga Anda.',
+    };
+  }
+
+  return { allowed: true };
 }
 
 function normalizeSectionLookupKey(name: string): string {

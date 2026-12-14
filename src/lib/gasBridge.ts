@@ -62,7 +62,7 @@ export function mapRestToGasCall(
     return { action: 'submitReport', payload: bodyObj, token: token || undefined };
   }
   if (pathname === '/api/reports/track' && upperMethod === 'POST') {
-    return { action: 'getReportStatus', payload: bodyObj };
+    return { action: 'getReportStatus', payload: bodyObj, token: token || undefined };
   }
   if (pathname === '/api/citizen/dashboard' && upperMethod === 'GET') {
     return { action: 'getCitizenDashboard', payload: {}, token: token || undefined };

@@ -1019,6 +1019,36 @@
   ],
   "LOG_AKTIVITAS": [
     {
+      "ID_LOG": "LOG-1797208538513-470",
+      "WAKTU": "2026-12-14T00:35:38.513Z",
+      "ID_USER": "USR-ADMIN-01",
+      "NAMA_PENGGUNA": "Super Admin Kelurahan Ampel",
+      "ROLE": "SUPER_ADMIN",
+      "AKSI": "LOGIN",
+      "ID_TERKAIT": "USR-ADMIN-01",
+      "DETAIL": "Super Admin Kelurahan Ampel berhasil masuk ke WARGA AMPEL."
+    },
+    {
+      "ID_LOG": "LOG-1797208538491-494",
+      "WAKTU": "2026-12-14T00:35:38.491Z",
+      "ID_USER": "USR-WRG-02",
+      "NAMA_PENGGUNA": "Bapak Slamet Riyadi",
+      "ROLE": "WARGA",
+      "AKSI": "LOGIN",
+      "ID_TERKAIT": "USR-WRG-02",
+      "DETAIL": "Bapak Slamet Riyadi berhasil masuk ke WARGA AMPEL."
+    },
+    {
+      "ID_LOG": "LOG-1797208538456-634",
+      "WAKTU": "2026-12-14T00:35:38.456Z",
+      "ID_USER": "USR-WRG-01",
+      "NAMA_PENGGUNA": "Ibu Sri Wahyuni",
+      "ROLE": "WARGA",
+      "AKSI": "LOGIN",
+      "ID_TERKAIT": "USR-WRG-01",
+      "DETAIL": "Ibu Sri Wahyuni berhasil masuk ke WARGA AMPEL."
+    },
+    {
       "ID_LOG": "LOG-1796289769331-446",
       "WAKTU": "2026-12-03T09:22:49.331Z",
       "ID_USER": "USR-ADMIN-01",

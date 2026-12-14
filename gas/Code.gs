@@ -149,7 +149,7 @@ function doPost(e) {
       case 'submitReport':
         return jsonResponse(submitReport(payload, token));
       case 'getReportStatus':
-        return jsonResponse(getReportStatus(payload.ticketId, payload.last4Hp));
+        return jsonResponse(getReportStatus(payload.ticketId, payload.last4Hp, token));
       case 'getDriveEvidence':
         return jsonResponse(getDriveEvidence(payload.idBukti, payload.ticketId, token));
 
@@ -975,9 +975,9 @@ function submitReport(payload, token) {
     throw new Error('Data laporan belum lengkap. Periksa nama, no. HP (min. 8 digit), uraian (min. 10 karakter), dan lokasi.');
   }
 
-  var idWarga = payload.idWarga || (wargaRow ? wargaRow.ID_WARGA : '');
-  var idUserPelapor = payload.idUserPelapor || (sessionUser ? sessionUser.ID_USER : '');
-  var nikMasked = payload.nikMasked || (wargaRow ? wargaRow.NIK_MASKED : '');
+  var idWarga = wargaRow ? String(wargaRow.ID_WARGA || '') : '';
+  var idUserPelapor = sessionUser ? String(sessionUser.ID_USER || '') : '';
+  var nikMasked = wargaRow ? String(wargaRow.NIK_MASKED || '') : '';
 
   var isGeneral = payload.isGeneralInquiry === true || payload.idLayanan === 'GENERAL_INQUIRY';
   var matchedSvc = null;
@@ -1106,7 +1106,71 @@ function submitReport(payload, token) {
 }
 
 // --- 4. PELACAKAN WARGA (PRIVASI KETAT) ---
-function getReportStatus(ticketId, last4Hp) {
+function extractRwNumberGas_(rtRw) {
+  var m = String(rtRw || '').match(/rw\s*[.:/-]?\s*0*(\d+)/i);
+  return m ? String(Number(m[1])) : null;
+}
+
+function isDifferentWilayahRwGas_(userRtRw, reportRtRw) {
+  var uRw = extractRwNumberGas_(userRtRw);
+  var rRw = extractRwNumberGas_(reportRtRw);
+  return Boolean(uRw && rRw && uRw !== rRw);
+}
+
+function getWargaByUserIdGas_(idUser) {
+  if (!idUser) return null;
+  try {
+    var wargaList = sheetToObjects_('WARGA');
+    for (var i = 0; i < wargaList.length; i++) {
+      if (String(wargaList[i].ID_USER || '').trim() === String(idUser).trim()) {
+        return wargaList[i];
+      }
+    }
+  } catch (ignore) {}
+  return null;
+}
+
+function canCitizenViewDashboardReportGas_(report, actor, actorWarga) {
+  var actorIdUser = String(actor && actor.ID_USER ? actor.ID_USER : '').trim();
+  if (!actorIdUser) return false;
+
+  var reportUserId = String(report.ID_USER_PELAPOR || '').trim();
+  if (reportUserId) {
+    return reportUserId === actorIdUser;
+  }
+
+  var actorIdWarga = String(actorWarga && actorWarga.ID_WARGA ? actorWarga.ID_WARGA : '').trim();
+  var reportWargaId = String(report.ID_WARGA || '').trim();
+  if (!actorIdWarga || !reportWargaId || reportWargaId !== actorIdWarga) {
+    return false;
+  }
+  var actorRtRw = actorWarga ? actorWarga.RT_RW : '';
+  return !isDifferentWilayahRwGas_(actorRtRw, report.RT_RW);
+}
+
+function canUserTrackReportGas_(report, sessionUser, actorWarga) {
+  if (!sessionUser || sessionUser.ROLE !== 'WARGA') {
+    return { allowed: true };
+  }
+  var reportOwnerId = String(report.ID_USER_PELAPOR || '').trim();
+  var actorIdUser = String(sessionUser.ID_USER || '').trim();
+  if (reportOwnerId && reportOwnerId !== actorIdUser) {
+    return {
+      allowed: false,
+      reason: 'Laporan ini milik akun warga lain dan tidak dapat diakses dari akun warga Anda.'
+    };
+  }
+  var actorRtRw = actorWarga ? actorWarga.RT_RW : '';
+  if (!reportOwnerId && isDifferentWilayahRwGas_(actorRtRw, report.RT_RW)) {
+    return {
+      allowed: false,
+      reason: 'Laporan warga di wilayah lain tidak dapat diakses dari akun warga Anda.'
+    };
+  }
+  return { allowed: true };
+}
+
+function getReportStatus(ticketId, last4Hp, token) {
   if (!ticketId) throw new Error('Nomor tiket wajib diisi.');
   var reports = sheetToObjects_('LAPORAN');
   var found = null;
@@ -1118,10 +1182,30 @@ function getReportStatus(ticketId, last4Hp) {
   }
   if (!found) throw new Error('Nomor tiket tidak ditemukan.');
 
+  var sessionUser = null;
+  var actorWarga = null;
+  if (token) {
+    try {
+      sessionUser = verifyTokenAndRole_(token, null);
+      if (sessionUser && sessionUser.ROLE === 'WARGA') {
+        actorWarga = getWargaByUserIdGas_(sessionUser.ID_USER);
+      }
+    } catch (ignore) {
+      sessionUser = null;
+    }
+  }
+
+  var trackAccess = canUserTrackReportGas_(found, sessionUser, actorWarga);
+  if (!trackAccess.allowed) {
+    throw new Error(trackAccess.reason);
+  }
+
+  var staffRoles = ['PETUGAS', 'OPERATOR', 'KEPALA_DESA', 'SUPER_ADMIN'];
+  var isStaff = Boolean(sessionUser && staffRoles.indexOf(sessionUser.ROLE) !== -1);
   var hpDigits = String(found.NO_HP_PELAPOR || '').replace(/\D/g, '').slice(-4);
   var inputLast4 = String(last4Hp || '').replace(/\D/g, '').slice(-4);
   var hpMatch = inputLast4.length === 4 && hpDigits === inputLast4;
-  if (!hpMatch) {
+  if (!isStaff && !hpMatch) {
     throw new Error('Verifikasi identitas gagal. Pastikan 4 digit terakhir no. HP sesuai.');
   }
 
@@ -1248,15 +1332,12 @@ function buildCitizenTrackingItem_(found, allFollowUps, allDocs) {
 
 function getCitizenDashboard(token) {
   var actor = verifyTokenAndRole_(token, null);
+  var actorWarga = getWargaByUserIdGas_(actor.ID_USER);
   var allFollowUps = sheetToObjects_('TINDAK_LANJUT');
   var allDocs = sheetToObjects_('BUKTI_DOKUMEN');
-  var actorHp = normalizePhoneRead_(actor.NO_HP || '');
   var myReports = sheetToObjects_('LAPORAN')
     .filter(function(r) {
-      return (
-        r.ID_USER_PELAPOR === actor.ID_USER ||
-        (actorHp && normalizePhoneRead_(r.NO_HP_PELAPOR) === actorHp)
-      );
+      return canCitizenViewDashboardReportGas_(r, actor, actorWarga);
     })
     .map(function(r) { return buildCitizenTrackingItem_(r, allFollowUps, allDocs); })
     .sort(function(a, b) {
@@ -1671,10 +1752,40 @@ function getDriveEvidence(idBukti, ticketId, token) {
     }
   }
   if (!found) throw new Error('Bukti tidak ditemukan.');
+  var sessionUser = null;
+  if (token) {
+    try {
+      sessionUser = verifyTokenAndRole_(token, null);
+    } catch (ignore) {
+      sessionUser = null;
+    }
+  }
+  var staffRoles = ['PETUGAS', 'OPERATOR', 'KEPALA_DESA', 'SUPER_ADMIN'];
+  var isStaff = Boolean(sessionUser && staffRoles.indexOf(sessionUser.ROLE) !== -1);
   if (found.VISIBILITAS !== 'PUBLIK_WARGA') {
-    verifyTokenAndRole_(token, ['PETUGAS', 'OPERATOR', 'KEPALA_DESA', 'SUPER_ADMIN']);
-  } else if (found.ID_LAPORAN !== ticketId && !token) {
-    throw new Error('Akses bukti memerlukan verifikasi tiket.');
+    if (!isStaff) {
+      verifyTokenAndRole_(token, staffRoles);
+    }
+  } else {
+    var reports = sheetToObjects_('LAPORAN');
+    var rep = null;
+    for (var r = 0; r < reports.length; r++) {
+      if (reports[r].ID_LAPORAN === found.ID_LAPORAN) {
+        rep = reports[r];
+        break;
+      }
+    }
+    var actorWarga = sessionUser && sessionUser.ROLE === 'WARGA' ? getWargaByUserIdGas_(sessionUser.ID_USER) : null;
+    if (sessionUser && sessionUser.ROLE === 'WARGA' && rep) {
+      var accessCheck = canUserTrackReportGas_(rep, sessionUser, actorWarga);
+      if (!accessCheck.allowed) {
+        throw new Error(accessCheck.reason);
+      }
+    }
+    var isOwner = Boolean(sessionUser && rep && String(rep.ID_USER_PELAPOR || '').trim() === sessionUser.ID_USER);
+    if (!isStaff && !isOwner && String(found.ID_LAPORAN).toUpperCase() !== String(ticketId || '').trim().toUpperCase()) {
+      throw new Error('Akses bukti memerlukan verifikasi tiket atau sesi login.');
+    }
   }
   var file = DriveApp.getFileById(found.DRIVE_FILE_ID);
   return {

@@ -2,9 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCsvExport,
+  canUserTrackReport,
   computeDashboardStats,
   DINAS_PROPOSAL_MESSAGE,
+  extractRwNumber,
+  filterReportsForCitizenDashboard,
   formatTicketNumber,
+  isDifferentWilayahRw,
   maskKk,
   maskNik,
   normalizeKelurahanSectionItems,
@@ -327,3 +331,90 @@ test('normalizeKelurahanSectionItems supplies default captions for legacy string
   const fallbackDefaults = normalizeKelurahanSectionItems(null);
   assert.deepEqual(fallbackDefaults, DEFAULT_KELURAHAN_SECTION_ITEMS);
 });
+
+test('citizen report isolation blocks cross-account and cross-RW leaks even when phone numbers match, while allowing staff tracking', () => {
+  assert.equal(extractRwNumber('RT 02 / RW 12'), '12');
+  assert.equal(extractRwNumber('RW.01'), '1');
+  assert.equal(isDifferentWilayahRw('RT 01 / RW 12', 'RW 11'), true);
+  assert.equal(isDifferentWilayahRw('RT 01 / RW 12', 'RT 03 / RW 12'), false);
+
+  const baseReport = {
+    NAMA_PELAPOR: 'Warga Test',
+    NO_HP_PELAPOR: '081234567890',
+    TANGGAL_LAHIR_VERIFIKASI: '1980-01-01',
+    KODE_GRUP: 'A. Pengaduan' as const,
+    ID_LAYANAN: 'BIDANG_KELURAHAN',
+    NAMA_LAYANAN: 'Sekretaris Kelurahan',
+    JUDUL_LAPORAN: 'Uji Isolasi',
+    MASALAH_UTAMA: 'Sekretaris Kelurahan',
+    URAIAN_MASALAH: 'Uraian laporan warga.',
+    LOKASI_ALAMAT: 'Kelurahan Ampel',
+    DATA_FORM_DINAMIS: {},
+    STATUS_TERBARU: 'Laporan diterima' as const,
+    DRIVE_FOLDER_NAME: 'SW',
+    DRIVE_FOLDER_URL: '',
+    CREATED_AT: '2026-12-08T08:00:00.000Z',
+    UPDATED_AT: '2026-12-08T08:00:00.000Z',
+  };
+
+  const reports: SheetLaporan[] = [
+    {
+      ...baseReport,
+      ID_LAPORAN: 'SW-2026-000010',
+      ID_USER_PELAPOR: 'USR-WRG-12',
+      ID_WARGA: 'WRG-12',
+      RT_RW: 'RW 12',
+    },
+    {
+      ...baseReport,
+      ID_LAPORAN: 'SW-2026-000009',
+      ID_USER_PELAPOR: 'USR-WRG-11',
+      ID_WARGA: 'WRG-11',
+      RT_RW: 'RW 11',
+    },
+    {
+      ...baseReport,
+      ID_LAPORAN: 'SW-2026-000008',
+      ID_USER_PELAPOR: '',
+      ID_WARGA: 'WRG-12',
+      RT_RW: 'RW 11',
+    },
+    {
+      ...baseReport,
+      ID_LAPORAN: 'SW-2026-000007',
+      ID_USER_PELAPOR: '',
+      ID_WARGA: 'WRG-12',
+      RT_RW: 'RW 12',
+    },
+  ];
+
+  const rw12Citizen = { idUser: 'USR-WRG-12', idWarga: 'WRG-12', rtRw: 'RT 01 / RW 12' };
+  const visibleToRw12 = filterReportsForCitizenDashboard(reports, rw12Citizen);
+  assert.deepEqual(
+    visibleToRw12.map((r) => r.ID_LAPORAN),
+    ['SW-2026-000010', 'SW-2026-000007']
+  );
+
+  // Warga RW 12 cannot track RW 11 citizen report or RW 11 unassigned report
+  assert.equal(
+    canUserTrackReport(reports[1], { idUser: 'USR-WRG-12', role: 'WARGA', rtRw: 'RW 12' }).allowed,
+    false
+  );
+  assert.equal(
+    canUserTrackReport(reports[2], { idUser: 'USR-WRG-12', role: 'WARGA', rtRw: 'RW 12' }).allowed,
+    false
+  );
+  // Owner can track own report
+  assert.equal(
+    canUserTrackReport(reports[0], { idUser: 'USR-WRG-12', role: 'WARGA', rtRw: 'RW 12' }).allowed,
+    true
+  );
+  // Staff / Admin can track all reports across all accounts and RWs
+  assert.equal(
+    canUserTrackReport(reports[1], { idUser: 'USR-ADMIN-01', role: 'SUPER_ADMIN' }).allowed,
+    true
+  );
+  // Anonymous public tracking still proceeds to last-4-HP verification
+  assert.equal(canUserTrackReport(reports[1], null).allowed, true);
+});
+
