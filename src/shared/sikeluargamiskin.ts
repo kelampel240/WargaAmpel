@@ -64,6 +64,19 @@ export function transformSikeluargamiskinHtml(rawHtml: string): string {
     } catch (e) { /* camera blocked in embedded preview */ }`
   );
 
+  // Strip domain-locked Google reCAPTCHA script & replace dead widget with a direct link
+  html = html.replace(
+    /<script\b[^>]*google\.com\/recaptcha\/api\.js[^>]*>\s*<\/script>/gi,
+    ''
+  );
+  html = html.replace(
+    /<div\b[^>]*class=["'][^"']*g-recaptcha[^"']*["'][^>]*>\s*<\/div>/gi,
+    `<div style="padding:12px 14px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;font-size:13px;line-height:1.45;text-align:left;">
+      Verifikasi <b>reCAPTCHA</b> hanya dapat dijalankan langsung di domain resmi Pemkot Surabaya.
+      <a href="${SIKELUARGAMISKIN_URL}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-weight:700;color:#0B6E4F;text-decoration:underline;">Buka sikeluargamiskin.surabaya.go.id</a>
+    </div>`
+  );
+
   const bridgeScript = `
   <script>
     (function() {

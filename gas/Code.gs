@@ -3604,6 +3604,14 @@ function transformSikeluargamiskinHtmlGas_(rawHtml) {
     /var\s+html5QrcodeScanner\s*=\s*new\s+Html5QrcodeScanner\([\s\S]*?html5QrcodeScanner\.render\(onScanSuccess\);/i,
     'try { var html5QrcodeScanner = new Html5QrcodeScanner("qr-reader", { fps: 10, qrbox: 250 }); html5QrcodeScanner.render(onScanSuccess); } catch (e) {}'
   );
+  html = html.replace(
+    /<script\b[^>]*google\.com\/recaptcha\/api\.js[^>]*>\s*<\/script>/gi,
+    ''
+  );
+  html = html.replace(
+    /<div\b[^>]*class=["'][^"']*g-recaptcha[^"']*["'][^>]*>\s*<\/div>/gi,
+    '<div style="padding:12px 14px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;font-size:13px;line-height:1.45;text-align:left;">Verifikasi <b>reCAPTCHA</b> hanya dapat dijalankan langsung di domain resmi Pemkot Surabaya. <a href="https://sikeluargamiskin.surabaya.go.id/" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-weight:700;color:#0B6E4F;text-decoration:underline;">Buka sikeluargamiskin.surabaya.go.id</a></div>'
+  );
   var bridgeScript = [
     '<script>',
     '(function(){',
@@ -3902,8 +3910,9 @@ function cekGakin(payload) {
     throw new Error('Gagal menghubungi server sikeluargamiskin.surabaya.go.id.');
   }
   var initHtml = initResp.getContentText();
-  var tokenMatch = initHtml.match(/_token\s*:\s*['"]([^'"]+)['"]/);
-  var csrfToken = tokenMatch ? tokenMatch[1] : '';
+  var inputTokenMatch = initHtml.match(/name=["']_token["'][^>]*value=["']([^"']+)["']/i);
+  var jsTokenMatch = initHtml.match(/_token\s*:\s*['"]([^'"]+)['"]/);
+  var csrfToken = (inputTokenMatch && inputTokenMatch[1]) || (jsTokenMatch && jsTokenMatch[1]) || '';
   var allHeaders = initResp.getAllHeaders();
   var rawCookies = allHeaders['Set-Cookie'] || allHeaders['set-cookie'] || [];
   if (!Array.isArray(rawCookies)) rawCookies = [String(rawCookies)];
@@ -3914,6 +3923,7 @@ function cekGakin(payload) {
   }
   var postHeaders = {
     'X-Requested-With': 'XMLHttpRequest',
+    'Accept': 'application/json',
     'Referer': 'https://sikeluargamiskin.surabaya.go.id/'
   };
   if (cookiePairs.length > 0) {
@@ -3929,6 +3939,17 @@ function cekGakin(payload) {
     muteHttpExceptions: true
   });
   var parsed = JSON.parse(checkResp.getContentText() || '{}');
+  var errors = parsed && parsed.errors ? parsed.errors : {};
+  var captchaErr = errors['g-recaptcha-response'] && errors['g-recaptcha-response'][0];
+  if (checkResp.getResponseCode() === 422 || captchaErr) {
+    var msg = captchaErr || (errors.nik && errors.nik[0]) || parsed.message || 'Selesaikan verifikasi CAPTCHA terlebih dahulu di situs resmi.';
+    return {
+      status: 0,
+      message: String(msg),
+      requiresCaptcha: Boolean(captchaErr) || /captcha/i.test(String(msg)),
+      officialUrl: SKM_BASE_
+    };
+  }
   return {
     status: parsed.status || 0,
     message: String(parsed.message || '')

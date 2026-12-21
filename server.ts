@@ -470,11 +470,6 @@ async function startServer() {
     return skmInflight;
   };
 
-  // Warm cache di latar belakang tanpa memblokir startup server
-  setTimeout(() => {
-    getCachedOrFetchSkmHtml().catch(() => {});
-  }, 1500);
-
   app.get('/api/public/sikeluargamiskin/html', async (_req, res) => {
     try {
       const html = await getCachedOrFetchSkmHtml();
@@ -500,8 +495,9 @@ async function startServer() {
         return res.status(502).json({ error: 'Gagal menghubungi server sikeluargamiskin.surabaya.go.id.' });
       }
       const initHtml = await initRes.text();
-      const tokenMatch = initHtml.match(/_token\s*:\s*['"]([^'"]+)['"]/);
-      const csrfToken = tokenMatch ? tokenMatch[1] : '';
+      const inputTokenMatch = initHtml.match(/name=["']_token["'][^>]*value=["']([^"']+)["']/i);
+      const jsTokenMatch = initHtml.match(/_token\s*:\s*['"]([^'"]+)['"]/);
+      const csrfToken = (inputTokenMatch && inputTokenMatch[1]) || (jsTokenMatch && jsTokenMatch[1]) || '';
       const rawSetCookies =
         typeof initRes.headers.getSetCookie === 'function'
           ? initRes.headers.getSetCookie()
@@ -516,6 +512,7 @@ async function startServer() {
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
           'X-Requested-With': 'XMLHttpRequest',
+          Accept: 'application/json',
           'User-Agent': 'Mozilla/5.0 (WARGA-AMPEL-Proxy)',
           Referer: SIKELUARGAMISKIN_URL,
           ...(cookieHeader ? { Cookie: cookieHeader } : {}),
@@ -524,11 +521,34 @@ async function startServer() {
         signal: AbortSignal.timeout(12000),
       });
       const text = await checkRes.text();
-      let parsed: { status?: number | boolean; message?: string } = {};
+      let parsed: {
+        status?: number | boolean;
+        message?: string;
+        errors?: Record<string, string[]>;
+      } = {};
       try {
-        parsed = JSON.parse(text) as { status?: number | boolean; message?: string };
+        parsed = JSON.parse(text) as {
+          status?: number | boolean;
+          message?: string;
+          errors?: Record<string, string[]>;
+        };
       } catch {
         return res.status(502).json({ error: 'Respons tidak valid dari sikeluargamiskin.surabaya.go.id.' });
+      }
+      const captchaError = parsed.errors?.['g-recaptcha-response']?.[0];
+      if (checkRes.status === 422 || captchaError) {
+        const errorMsg =
+          captchaError ||
+          parsed.errors?.nik?.[0] ||
+          parsed.message ||
+          'Selesaikan verifikasi CAPTCHA terlebih dahulu di situs resmi.';
+        return res.status(422).json({
+          status: 0,
+          message: errorMsg,
+          error: errorMsg,
+          requiresCaptcha: Boolean(captchaError) || /captcha/i.test(errorMsg),
+          officialUrl: SIKELUARGAMISKIN_URL,
+        });
       }
       return res.json({
         status: parsed.status ?? 0,

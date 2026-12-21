@@ -19,7 +19,6 @@ import { Navbar, PublicRoute } from './components/Navbar';
 import { CitizenHome, WizardEntryMode } from './components/CitizenHome';
 import { VantaBackdrop } from './components/VantaBackdrop';
 import type { SidebarModule } from './components/AdminDashboard';
-import { prefetchSikeluargamiskinHtml } from './lib/sikeluargamiskinCache';
 import { useDeviceMode } from './lib/deviceMode';
 
 const ReportWizard = lazy(() =>
@@ -271,9 +270,6 @@ export default function App() {
 
   useEffect(() => {
     loadPublicData();
-    const prefetchTimer = window.setTimeout(() => {
-      prefetchSikeluargamiskinHtml();
-    }, 2000);
 
     // Ensure initial URL has an explicit internal hash without breaking query params
     if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
@@ -328,7 +324,6 @@ export default function App() {
     }
 
     return () => {
-      window.clearTimeout(prefetchTimer);
       window.removeEventListener('popstate', handlePopOrHashChange);
       window.removeEventListener('hashchange', handlePopOrHashChange);
     };
@@ -467,7 +462,10 @@ export default function App() {
             ) : route === 'struktur' ? (
               <OrgPublicPortal />
             ) : route === 'cek-gakin' ? (
-              <CekKeluargaMiskinView isAndroid={isAndroid} />
+              <CekKeluargaMiskinView
+                isAndroid={isAndroid}
+                onStartBantuan={() => handleStartWizard('bantuan')}
+              />
             ) : route === 'citizen-dashboard' && user ? (
               <CitizenDashboard
                 user={user}

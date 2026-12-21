@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import { PublicUserSession } from '../shared/types';
-import { prefetchSikeluargamiskinHtml } from '../lib/sikeluargamiskinCache';
 
 export type PublicRoute =
   | 'home'
@@ -102,12 +101,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       route: PublicRoute;
       label: string;
       icon: React.ComponentType<{ className?: string }>;
-      prefetch?: boolean;
     }> = [
       { route: 'home', label: 'Beranda', icon: Home },
       { route: 'services', label: 'Layanan', icon: LayoutGrid },
       { route: 'track', label: 'Lacak', icon: SearchCheck },
-      { route: 'cek-gakin', label: 'Cek Gakin', icon: HeartHandshake, prefetch: true },
+      { route: 'cek-gakin', label: 'Cek Gakin', icon: HeartHandshake },
     ];
 
     const sheetLinks: Array<{
@@ -115,7 +113,6 @@ export const Navbar: React.FC<NavbarProps> = ({
       title: string;
       subtitle: string;
       icon: React.ComponentType<{ className?: string }>;
-      prefetch?: boolean;
     }> = [
       {
         route: 'announcements',
@@ -134,7 +131,6 @@ export const Navbar: React.FC<NavbarProps> = ({
         title: 'Cek Keluarga Miskin',
         subtitle: 'Portal verifikasi NIK Kota Surabaya',
         icon: HeartHandshake,
-        prefetch: true,
       },
       {
         route: 'services',
@@ -221,7 +217,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                   key={tab.route}
                   type="button"
                   onClick={() => handleAndroidNav(tab.route)}
-                  onTouchStart={tab.prefetch ? prefetchSikeluargamiskinHtml : undefined}
                   className="min-h-[48px] flex flex-col items-center justify-center gap-0.5 text-center cursor-pointer active:scale-95 transition-transform"
                 >
                   <span
@@ -335,7 +330,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                       key={item.route}
                       type="button"
                       onClick={() => handleAndroidNav(item.route)}
-                      onTouchStart={item.prefetch ? prefetchSikeluargamiskinHtml : undefined}
                       className={`w-full min-h-[60px] px-3 py-2.5 flex items-center gap-3.5 text-left rounded-2xl transition-colors cursor-pointer ${
                         active ? 'bg-emerald-50/80' : 'hover:bg-slate-50'
                       }`}
@@ -413,14 +407,13 @@ export const Navbar: React.FC<NavbarProps> = ({
     route: PublicRoute;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-    prefetch?: boolean;
   }> = [
     { route: 'home', label: 'Beranda', icon: Home },
     { route: 'services', label: 'Layanan', icon: LayoutGrid },
     { route: 'track', label: 'Cek Laporan', icon: SearchCheck },
     { route: 'announcements', label: 'Pengumuman', icon: Megaphone },
     { route: 'struktur', label: 'Struktur', icon: Users },
-    { route: 'cek-gakin', label: 'Cek Gakin', icon: HeartHandshake, prefetch: true },
+    { route: 'cek-gakin', label: 'Cek Gakin', icon: HeartHandshake },
   ];
 
   return (
@@ -473,8 +466,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 { route: 'track', label: 'Cek Laporan' },
                 { route: 'announcements', label: 'Pengumuman' },
                 { route: 'struktur', label: 'Struktur Organisasi' },
-                { route: 'cek-gakin', label: 'Cek Keluarga Miskin', prefetch: true },
-              ] as Array<{ route: PublicRoute; label: string; prefetch?: boolean }>
+                { route: 'cek-gakin', label: 'Cek Keluarga Miskin' },
+              ] as Array<{ route: PublicRoute; label: string }>
             ).map((navItem) => {
               const isActive = activeRoute === navItem.route;
               const isStruktur = navItem.route === 'struktur';
@@ -483,8 +476,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                   key={navItem.route}
                   type="button"
                   onClick={() => onNavigate(navItem.route)}
-                  onMouseEnter={navItem.prefetch ? prefetchSikeluargamiskinHtml : undefined}
-                  onFocus={navItem.prefetch ? prefetchSikeluargamiskinHtml : undefined}
                   className={`relative transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                     isScrolled ? 'px-3 py-1.5 rounded-full' : 'py-2'
                   } ${
@@ -585,8 +576,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                     key={tab.route}
                     type="button"
                     onClick={() => onNavigate(tab.route)}
-                    onMouseEnter={tab.prefetch ? prefetchSikeluargamiskinHtml : undefined}
-                    onTouchStart={tab.prefetch ? prefetchSikeluargamiskinHtml : undefined}
                     className={`relative min-h-[40px] sm:min-h-[42px] px-3 sm:px-3.5 py-1.5 rounded-xl sm:rounded-full inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 cursor-pointer ${
                       active ? 'text-white' : 'text-slate-200 hover:text-white hover:bg-white/10'
                     }`}
