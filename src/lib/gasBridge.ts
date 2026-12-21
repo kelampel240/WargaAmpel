@@ -33,12 +33,6 @@ export function mapRestToGasCall(
   if (pathname === '/api/public/role-accounts' && upperMethod === 'GET') {
     return { action: 'getPublicRoleAccounts', payload: {} };
   }
-  if (pathname === '/api/public/sikeluargamiskin/html' && upperMethod === 'GET') {
-    return { action: 'getSikeluargamiskinHtml', payload: {} };
-  }
-  if (pathname === '/api/public/sikeluargamiskin/cek' && upperMethod === 'POST') {
-    return { action: 'cekGakin', payload: bodyObj };
-  }
 
   // Auth routes
   if (pathname === '/api/auth/me' && upperMethod === 'GET') {
