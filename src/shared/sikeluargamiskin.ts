@@ -39,9 +39,10 @@ export function parseSafeGakinMessageSegments(rawMessage: string): SafeTextSegme
 }
 
 /**
- * Transforms HTML fetched from sikeluargamiskin.surabaya.go.id so it renders
- * cleanly inside a sandboxed iframe srcDoc without X-Frame-Options blocking,
- * and bridges cekGAKIN() lookups back to the host app via postMessage.
+ * Transforms HTML fetched from sikeluargamiskin.surabaya.go.id so it preserves
+ * the exact original appearance inside a sandboxed iframe srcDoc without
+ * X-Frame-Options blocking or Google reCAPTCHA domain-lock errors, and bridges
+ * `#form-cek-gakin` / legacy `cekGAKIN()` lookups back to the host app via postMessage.
  */
 export function transformSikeluargamiskinHtml(rawHtml: string): string {
   let html = String(rawHtml || '');
@@ -64,16 +65,20 @@ export function transformSikeluargamiskinHtml(rawHtml: string): string {
     } catch (e) { /* camera blocked in embedded preview */ }`
   );
 
-  // Strip domain-locked Google reCAPTCHA script & replace dead widget with a direct link
+  // Strip domain-locked Google reCAPTCHA script & replace broken widget with a clean matching notice box
   html = html.replace(
     /<script\b[^>]*google\.com\/recaptcha\/api\.js[^>]*>\s*<\/script>/gi,
     ''
   );
   html = html.replace(
     /<div\b[^>]*class=["'][^"']*g-recaptcha[^"']*["'][^>]*>\s*<\/div>/gi,
-    `<div style="padding:12px 14px;border-radius:10px;background:#fff7ed;border:1px solid #fed7aa;color:#7c2d12;font-size:13px;line-height:1.45;text-align:left;">
-      Verifikasi <b>reCAPTCHA</b> hanya dapat dijalankan langsung di domain resmi Pemkot Surabaya.
-      <a href="${SIKELUARGAMISKIN_URL}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-weight:700;color:#0B6E4F;text-decoration:underline;">Buka sikeluargamiskin.surabaya.go.id</a>
+    `<div style="width:100%;max-width:304px;padding:12px 14px;border-radius:4px;background:#f9f9f9;border:1px solid #d3d3d3;color:#334155;font-size:12px;line-height:1.45;text-align:left;box-sizing:border-box;display:flex;align-items:flex-start;gap:10px;box-shadow:0 1px 2px rgba(0,0,0,0.05);">
+      <span aria-hidden="true" style="width:20px;height:20px;border-radius:50%;background:#e0f2fe;color:#0369a1;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0;margin-top:1px;">i</span>
+      <div style="flex:1;min-width:0;">
+        <div style="font-weight:700;color:#0f172a;margin-bottom:2px;">Verifikasi reCAPTCHA</div>
+        <div style="color:#475569;">reCAPTCHA Pemkot Surabaya hanya aktif di situs resmi. Klik <b>Cari</b> untuk cek atau menyalin NIK lalu lanjut verifikasi di situs resmi.</div>
+        <a href="${SIKELUARGAMISKIN_URL}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;font-weight:700;color:#4f46e5;text-decoration:underline;">Buka sikeluargamiskin.surabaya.go.id ↗</a>
+      </div>
     </div>`
   );
 
@@ -103,6 +108,18 @@ export function transformSikeluargamiskinHtml(rawHtml: string): string {
         activateGakinTab();
       }
 
+      function setLoadingState(loading) {
+        var preloadEls = document.getElementsByClassName('preload1');
+        for (var i = 0; i < preloadEls.length; i++) {
+          preloadEls[i].style.display = loading ? 'block' : 'none';
+        }
+        var form = document.getElementById('form-cek-gakin');
+        if (form) {
+          var btn = form.querySelector('button[type="submit"]');
+          if (btn) btn.disabled = !!loading;
+        }
+      }
+
       function renderSafeMessage(container, rawMsg) {
         while (container.firstChild) {
           container.removeChild(container.firstChild);
@@ -127,48 +144,112 @@ export function transformSikeluargamiskinHtml(rawHtml: string): string {
         }
       }
 
+      function renderCaptchaFallback(container, message, copied) {
+        while (container.firstChild) {
+          container.removeChild(container.firstChild);
+        }
+        var title = document.createElement('div');
+        title.style.fontWeight = '700';
+        title.style.marginBottom = '4px';
+        title.textContent = copied
+          ? 'NIK tersalin — lanjut verifikasi di situs resmi'
+          : 'Verifikasi reCAPTCHA diperlukan di situs resmi';
+        container.appendChild(title);
+
+        var body = document.createElement('div');
+        body.style.fontSize = '13px';
+        body.style.lineHeight = '1.45';
+        body.textContent = String(message || 'Selesaikan verifikasi CAPTCHA terlebih dahulu di situs resmi sikeluargamiskin.surabaya.go.id.');
+        if (copied) {
+          body.textContent += ' NIK 16 digit Anda sudah disalin otomatis ke papan klip.';
+        }
+        container.appendChild(body);
+
+        var link = document.createElement('a');
+        link.href = '${SIKELUARGAMISKIN_URL}';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Buka sikeluargamiskin.surabaya.go.id';
+        link.style.display = 'inline-block';
+        link.style.marginTop = '10px';
+        link.style.padding = '8px 14px';
+        link.style.borderRadius = '6px';
+        link.style.background = '#0B6E4F';
+        link.style.color = '#ffffff';
+        link.style.fontWeight = '700';
+        link.style.fontSize = '13px';
+        link.style.textDecoration = 'none';
+        container.appendChild(link);
+      }
+
       window.cekGAKIN = function() {
         var nikInput = document.getElementById('nik');
-        var nik = nikInput ? String(nikInput.value || '').trim() : '';
+        var nik = nikInput ? String(nikInput.value || '').replace(/[^0-9]/g, '').slice(0, 16) : '';
+        if (nikInput && nikInput.value !== nik) nikInput.value = nik;
         var viewEl = document.getElementById('viewdata1');
-        var preloadEls = document.getElementsByClassName('preload1');
         if (viewEl) viewEl.style.display = 'none';
-        if (!nik) {
-          if (window.Toast && typeof window.Toast.fire === 'function') {
-            window.Toast.fire({ icon: 'error', title: 'Isi NIK-nya dulu..' });
-          } else if (viewEl) {
-            viewEl.className = 'alert alert-danger';
-            viewEl.textContent = 'Silakan isi NIK terlebih dahulu.';
+        if (nik.length !== 16) {
+          if (viewEl) {
+            viewEl.className = 'alert alert-danger mt-3 mb-0';
+            viewEl.textContent = 'NIK harus terdiri dari tepat 16 digit angka.';
             viewEl.style.display = 'block';
+          } else if (window.Toast && typeof window.Toast.fire === 'function') {
+            window.Toast.fire({ icon: 'error', title: 'NIK harus terdiri dari 16 digit angka.' });
           }
           return;
         }
-        for (var i = 0; i < preloadEls.length; i++) {
-          preloadEls[i].style.display = 'block';
-        }
+        setLoadingState(true);
         window.parent.postMessage({ type: 'SIKELUARGAMISKIN_CEK_NIK', nik: nik }, '*');
       };
+
+      function bindFormInterceptor() {
+        var form = document.getElementById('form-cek-gakin');
+        if (form && !form.__siwargaBound) {
+          form.__siwargaBound = true;
+          form.addEventListener('submit', function(ev) {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            window.cekGAKIN();
+          }, true);
+        }
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bindFormInterceptor);
+      } else {
+        bindFormInterceptor();
+      }
 
       var nikField = document.getElementById('nik');
       if (nikField) {
         nikField.addEventListener('keydown', function(ev) {
           if (ev.key === 'Enter') {
             ev.preventDefault();
+            ev.stopImmediatePropagation();
             window.cekGAKIN();
           }
-        });
+        }, true);
       }
 
       window.addEventListener('message', function(ev) {
         var payload = ev && ev.data ? ev.data : null;
         if (!payload || payload.type !== 'SIKELUARGAMISKIN_CEK_RESULT') return;
-        var preloadEls = document.getElementsByClassName('preload1');
-        for (var i = 0; i < preloadEls.length; i++) {
-          preloadEls[i].style.display = 'none';
-        }
+        setLoadingState(false);
         var viewEl = document.getElementById('viewdata1');
         if (!viewEl) return;
-        viewEl.className = payload.status ? 'alert alert-success' : 'alert alert-danger';
+        if (payload.requiresCaptcha) {
+          viewEl.className = 'alert alert-warning mt-3 mb-0';
+          viewEl.style.color = '#7c2d12';
+          viewEl.style.backgroundColor = '#fff7ed';
+          viewEl.style.borderColor = '#fed7aa';
+          renderCaptchaFallback(viewEl, payload.message || payload.error, Boolean(payload.copiedNik));
+          viewEl.style.display = 'block';
+          return;
+        }
+        viewEl.style.color = '';
+        viewEl.style.backgroundColor = '';
+        viewEl.style.borderColor = '';
+        viewEl.className = (payload.status ? 'alert alert-success' : 'alert alert-danger') + ' mt-3 mb-0';
         renderSafeMessage(viewEl, payload.message || payload.error || 'Tidak ada respons dari server.');
         viewEl.style.display = 'block';
       });
