@@ -148,16 +148,67 @@ export default function App() {
 
   const hasInternalHistoryRef = useRef(false);
 
-  const [services, setServices] = useState<ServiceWithForm[]>([]);
-  const [reportSections, setReportSections] = useState<string[]>(DEFAULT_KELURAHAN_SECTIONS);
-  const [reportSectionItems, setReportSectionItems] = useState<KelurahanSectionItem[]>(
-    DEFAULT_KELURAHAN_SECTION_ITEMS
+  const PUBLIC_CACHE_KEY = 'warga_ampel_public_cache_v1';
+  const PUBLIC_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+  type PublicCachePayload = {
+    savedAt: number;
+    services: ServiceWithForm[];
+    reportSectionItems: KelurahanSectionItem[];
+    announcements: SheetPengumuman[];
+    templateFiles: SheetContohFile[];
+    beranda: PublicBerandaResponse | null;
+  };
+
+  const readPublicCache = (): PublicCachePayload | null => {
+    try {
+      const raw = localStorage.getItem(PUBLIC_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Partial<PublicCachePayload>;
+      if (!parsed || typeof parsed.savedAt !== 'number') return null;
+      if (Date.now() - parsed.savedAt > PUBLIC_CACHE_MAX_AGE_MS) return null;
+      if (!Array.isArray(parsed.services) || parsed.services.length === 0) return null;
+      return {
+        savedAt: parsed.savedAt,
+        services: parsed.services,
+        reportSectionItems: Array.isArray(parsed.reportSectionItems) && parsed.reportSectionItems.length > 0
+          ? normalizeKelurahanSectionItems(parsed.reportSectionItems)
+          : DEFAULT_KELURAHAN_SECTION_ITEMS,
+        announcements: Array.isArray(parsed.announcements) ? parsed.announcements : [],
+        templateFiles: Array.isArray(parsed.templateFiles) ? parsed.templateFiles : [],
+        beranda: parsed.beranda || null,
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const writePublicCache = (data: Omit<PublicCachePayload, 'savedAt'>) => {
+    try {
+      localStorage.setItem(PUBLIC_CACHE_KEY, JSON.stringify({ ...data, savedAt: Date.now() }));
+    } catch {
+      // Ignore quota or storage errors
+    }
+  };
+
+  const initialCacheRef = useRef<PublicCachePayload | null>(null);
+  if (initialCacheRef.current === null && typeof window !== 'undefined') {
+    initialCacheRef.current = readPublicCache();
+  }
+  const bootCache = initialCacheRef.current;
+
+  const [services, setServices] = useState<ServiceWithForm[]>(() => bootCache?.services || []);
+  const [reportSections, setReportSections] = useState<string[]>(() =>
+    bootCache ? bootCache.reportSectionItems.map((i) => i.nama) : DEFAULT_KELURAHAN_SECTIONS
   );
-  const [announcements, setAnnouncements] = useState<SheetPengumuman[]>([]);
-  const [templateFiles, setTemplateFiles] = useState<SheetContohFile[]>([]);
-  const [beranda, setBeranda] = useState<PublicBerandaResponse | null>(null);
-  const [berandaLoading, setBerandaLoading] = useState(true);
-  const [publicLoading, setPublicLoading] = useState(true);
+  const [reportSectionItems, setReportSectionItems] = useState<KelurahanSectionItem[]>(
+    () => bootCache?.reportSectionItems || DEFAULT_KELURAHAN_SECTION_ITEMS
+  );
+  const [announcements, setAnnouncements] = useState<SheetPengumuman[]>(() => bootCache?.announcements || []);
+  const [templateFiles, setTemplateFiles] = useState<SheetContohFile[]>(() => bootCache?.templateFiles || []);
+  const [beranda, setBeranda] = useState<PublicBerandaResponse | null>(() => bootCache?.beranda || null);
+  const [berandaLoading, setBerandaLoading] = useState(() => !bootCache?.beranda);
+  const [publicLoading, setPublicLoading] = useState(() => !bootCache);
   const [publicError, setPublicError] = useState('');
 
   const applyHashState = useCallback(
@@ -216,9 +267,11 @@ export default function App() {
     [applyHashState]
   );
 
-  const loadPublicData = async () => {
-    setPublicLoading(true);
-    setBerandaLoading(true);
+  const loadPublicData = async (silent = false) => {
+    if (!silent) {
+      setPublicLoading(true);
+      setBerandaLoading(true);
+    }
     setPublicError('');
     try {
       const [svcRes, annRes, berandaRes, filesRes] = await Promise.all([
@@ -231,37 +284,52 @@ export default function App() {
         apiFetch<PublicBerandaResponse>('/api/public/beranda').catch(() => null),
         apiFetch<{ files: SheetContohFile[] }>('/api/public/template-files').catch(() => ({ files: [] })),
       ]);
-      setServices(Array.isArray(svcRes?.services) ? svcRes.services : []);
+      const nextServices = Array.isArray(svcRes?.services) ? svcRes.services : [];
+      setServices(nextServices);
+      let nextSectionItems = reportSectionItems;
       if (Array.isArray(svcRes?.reportSectionItems) && svcRes.reportSectionItems.length > 0) {
-        const normalized = normalizeKelurahanSectionItems(svcRes.reportSectionItems);
-        setReportSectionItems(normalized);
-        setReportSections(normalized.map((item) => item.nama));
+        nextSectionItems = normalizeKelurahanSectionItems(svcRes.reportSectionItems);
+        setReportSectionItems(nextSectionItems);
+        setReportSections(nextSectionItems.map((item) => item.nama));
       } else if (Array.isArray(svcRes?.reportSections) && svcRes.reportSections.length > 0) {
-        const normalized = normalizeKelurahanSectionItems(svcRes.reportSections);
-        setReportSectionItems(normalized);
-        setReportSections(normalized.map((item) => item.nama));
+        nextSectionItems = normalizeKelurahanSectionItems(svcRes.reportSections);
+        setReportSectionItems(nextSectionItems);
+        setReportSections(nextSectionItems.map((item) => item.nama));
       } else {
         const secRes = await apiFetch<{
           sections?: string[];
           sectionItems?: KelurahanSectionItem[];
         }>('/api/public/report-sections').catch(() => null);
         if (Array.isArray(secRes?.sectionItems) && secRes.sectionItems.length > 0) {
-          const normalized = normalizeKelurahanSectionItems(secRes.sectionItems);
-          setReportSectionItems(normalized);
-          setReportSections(normalized.map((item) => item.nama));
+          nextSectionItems = normalizeKelurahanSectionItems(secRes.sectionItems);
+          setReportSectionItems(nextSectionItems);
+          setReportSections(nextSectionItems.map((item) => item.nama));
         } else if (Array.isArray(secRes?.sections) && secRes.sections.length > 0) {
-          const normalized = normalizeKelurahanSectionItems(secRes.sections);
-          setReportSectionItems(normalized);
-          setReportSections(normalized.map((item) => item.nama));
+          nextSectionItems = normalizeKelurahanSectionItems(secRes.sections);
+          setReportSectionItems(nextSectionItems);
+          setReportSections(nextSectionItems.map((item) => item.nama));
         }
       }
-      setAnnouncements(Array.isArray(annRes?.announcements) ? annRes.announcements : []);
-      setTemplateFiles(Array.isArray(filesRes?.files) ? filesRes.files : []);
+      const nextAnnouncements = Array.isArray(annRes?.announcements) ? annRes.announcements : [];
+      const nextFiles = Array.isArray(filesRes?.files) ? filesRes.files : [];
+      setAnnouncements(nextAnnouncements);
+      setTemplateFiles(nextFiles);
       if (berandaRes) setBeranda(berandaRes);
+      if (nextServices.length > 0) {
+        writePublicCache({
+          services: nextServices,
+          reportSectionItems: nextSectionItems,
+          announcements: nextAnnouncements,
+          templateFiles: nextFiles,
+          beranda: berandaRes || beranda,
+        });
+      }
     } catch (err) {
       const msg = (err as Error).message || 'Gagal memuat data layanan dan pengumuman.';
       console.error('Gagal memuat data publik WARGA AMPEL:', err);
-      setPublicError(msg);
+      if (!silent) {
+        setPublicError(msg);
+      }
     } finally {
       setPublicLoading(false);
       setBerandaLoading(false);
@@ -269,7 +337,7 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadPublicData();
+    loadPublicData(Boolean(bootCache));
 
     // Ensure initial URL has an explicit internal hash without breaking query params
     if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
@@ -433,10 +501,10 @@ export default function App() {
               <AnimatePresence mode="wait">
                 <motion.div
                   key={viewTransitionKey}
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
                 >
                   <Suspense fallback={<RouteLoadingFallback />}>
             {wizardState.open ? (
