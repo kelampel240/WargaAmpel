@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowUp,
   ChevronRight,
+  Globe,
   HeartHandshake,
   Home,
   LayoutGrid,
@@ -24,6 +25,7 @@ export type PublicRoute =
   | 'announcements'
   | 'struktur'
   | 'cek-gakin'
+  | 'sayang-warga'
   | 'citizen-dashboard'
   | 'admin';
 
@@ -43,6 +45,7 @@ const ROUTE_TITLES: Record<PublicRoute, string> = {
   announcements: 'Pengumuman',
   struktur: 'Struktur Organisasi',
   'cek-gakin': 'Cek Keluarga Miskin',
+  'sayang-warga': 'Sayang Warga',
   'citizen-dashboard': 'Akun Saya',
   admin: 'Panel Petugas',
 };
@@ -133,6 +136,12 @@ export const Navbar: React.FC<NavbarProps> = ({
         icon: HeartHandshake,
       },
       {
+        route: 'sayang-warga',
+        title: 'Sayang Warga',
+        subtitle: 'Akses login resmi Sayang Warga Pemkot Surabaya',
+        icon: Globe,
+      },
+      {
         route: 'services',
         title: 'Semua Layanan & Formulir',
         subtitle: 'Pengaduan, bantuan & syarat surat',
@@ -141,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     ];
 
     const isSecondaryRouteActive =
-      activeRoute === 'announcements' || activeRoute === 'struktur';
+      activeRoute === 'announcements' || activeRoute === 'struktur' || activeRoute === 'sayang-warga';
 
     return (
       <>
@@ -414,6 +423,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     { route: 'announcements', label: 'Pengumuman', icon: Megaphone },
     { route: 'struktur', label: 'Struktur', icon: Users },
     { route: 'cek-gakin', label: 'Cek Gakin', icon: HeartHandshake },
+    { route: 'sayang-warga', label: 'Sayang Warga', icon: Globe },
   ];
 
   return (
@@ -456,7 +466,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <nav
             aria-label="Navigasi Utama"
             className={`hidden md:flex items-center font-medium text-slate-600 transition-all duration-300 ${
-              isScrolled ? 'gap-2 lg:gap-4 text-xs lg:text-[13px]' : 'gap-5 lg:gap-7 text-[13px] lg:text-sm'
+              isScrolled ? 'gap-1 lg:gap-2.5 text-xs lg:text-[13px]' : 'gap-4 lg:gap-6 text-[13px] lg:text-sm'
             }`}
           >
             {(
@@ -465,8 +475,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 { route: 'services', label: 'Layanan' },
                 { route: 'track', label: 'Cek Laporan' },
                 { route: 'announcements', label: 'Pengumuman' },
-                { route: 'struktur', label: 'Struktur Organisasi' },
-                { route: 'cek-gakin', label: 'Cek Keluarga Miskin' },
+                { route: 'struktur', label: 'Struktur' },
+                { route: 'cek-gakin', label: 'Cek Gakin' },
+                { route: 'sayang-warga', label: 'Sayang Warga' },
               ] as Array<{ route: PublicRoute; label: string }>
             ).map((navItem) => {
               const isActive = activeRoute === navItem.route;

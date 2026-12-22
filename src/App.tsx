@@ -42,6 +42,9 @@ const OrgPublicPortal = lazy(() =>
 const CekKeluargaMiskinView = lazy(() =>
   import('./components/CekKeluargaMiskinView').then((m) => ({ default: m.CekKeluargaMiskinView }))
 );
+const SayangWargaView = lazy(() =>
+  import('./components/SayangWargaView').then((m) => ({ default: m.SayangWargaView }))
+);
 
 const RouteLoadingFallback = () => (
   <div className="min-h-[50vh] flex flex-col items-center justify-center gap-3 p-6 text-slate-600">
@@ -534,6 +537,8 @@ export default function App() {
                 isAndroid={isAndroid}
                 onStartBantuan={() => handleStartWizard('bantuan')}
               />
+            ) : route === 'sayang-warga' ? (
+              <SayangWargaView isAndroid={isAndroid} />
             ) : route === 'citizen-dashboard' && user ? (
               <CitizenDashboard
                 user={user}
@@ -611,7 +616,7 @@ export default function App() {
             <footer
               className={`no-print bg-white/90 backdrop-blur-md border-t border-slate-200/80 pt-10 ${
                 isAndroid ? 'pb-28' : 'pb-24'
-              } ${route === 'cek-gakin' && !wizardState.open ? '' : 'mt-14'}`}
+              } ${(route === 'cek-gakin' || route === 'sayang-warga') && !wizardState.open ? '' : 'mt-14'}`}
             >
           <div className="max-w-7xl mx-auto px-4 sm:px-8 grid grid-cols-1 md:grid-cols-12 gap-8 text-sm text-slate-600">
             <div className="md:col-span-5 space-y-2">

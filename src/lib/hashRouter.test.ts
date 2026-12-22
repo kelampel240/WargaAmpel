@@ -63,4 +63,15 @@ test('hashRouter serializes and parses public, service detail, dashboard, admin 
     kind: 'route',
     route: 'cek-gakin',
   });
+
+  const sayangWargaHash = buildHashFromState({ kind: 'route', route: 'sayang-warga' });
+  assert.equal(sayangWargaHash, '#/sayang-warga');
+  assert.deepEqual(parseHashToState(sayangWargaHash), {
+    kind: 'route',
+    route: 'sayang-warga',
+  });
+  assert.deepEqual(parseHashToState('#/ssw-alfa'), {
+    kind: 'route',
+    route: 'sayang-warga',
+  });
 });
